@@ -231,11 +231,12 @@ def create_app(config: Config | None = None) -> FastAPI:
             library_free = shutil.disk_usage(config.library_dir).free if not problem else None
         except OSError:
             library_free = None
+        kept_bytes, kept_jobs = await asyncio.to_thread(jobs.kept_files)
         return {
             "version": __version__,
             "wrapper": await wrapper.status(),
             "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free},
-            "staging": {"free_bytes": staging_free},
+            "staging": {"free_bytes": staging_free, "kept_bytes": kept_bytes, "kept_jobs": kept_jobs},
             "storefront": await storefront(),
         }
 
@@ -325,6 +326,11 @@ def create_app(config: Config | None = None) -> FastAPI:
         except JobError as e:
             raise HTTPException(409, str(e)) from e
         return {"job": jobs.get(job_id)}
+
+    @app.post("/api/staging/discard-kept")
+    async def discard_kept():
+        """Discard the files of finished jobs, except downloads waiting for a device."""
+        return {"discarded": await asyncio.to_thread(jobs.discard_kept)}
 
     # -- downloads to the user's device ------------------------------------------
     def ready_files(job_id: str) -> tuple[dict, list[StagedAlbum], list[bundle.Entry]]:

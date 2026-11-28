@@ -20,6 +20,7 @@ Everything here blocks; call it via asyncio.to_thread.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import re
@@ -216,7 +217,7 @@ def import_album(src_dir: Path, library: Path, artist: str, album: str) -> Impor
     except OSError as e:
         return ImportResult(
             "failed",
-            f"Copying to the library failed ({e}). If a folder starting with '{TMP_PREFIX}' was left "
+            _full(e) + f"Copying to the library failed ({e}). If a folder starting with '{TMP_PREFIX}' was left "
             f"in the artist folder, it was created by this import and can be removed by hand.",
         )
     tracks = sum(1 for f in files if f.suffix.lower() in AUDIO_EXTS)
@@ -242,6 +243,10 @@ def _place(tmp: Path, final: Path) -> bool:
         return True
     tmp.unlink()
     return True
+
+
+def _full(error: OSError) -> str:
+    return "The library is full. " if error.errno == errno.ENOSPC else ""
 
 
 def merge_album(src_dir: Path, library: Path, artist: str, album: str) -> ImportResult:
@@ -294,7 +299,7 @@ def merge_album(src_dir: Path, library: Path, artist: str, album: str) -> Import
     except OSError as e:
         return ImportResult(
             "failed",
-            f"Adding to '{relative}' failed after {added} tracks ({e}). Tracks already added are complete; "
+            _full(e) + f"Adding to '{relative}' failed after {added} tracks ({e}). Tracks already added are complete; "
             f"a leftover file starting with '{TMP_PREFIX}' can be removed by hand.",
             relative, added=added, skipped=skipped,
         )

@@ -95,6 +95,7 @@ export const api = {
   /** Import what the job has or can still get, adding to an existing album folder. */
   importJob: (id: string) => request<unknown>("POST", `/jobs/${id}/import`),
   discardFiles: (id: string) => request<unknown>("DELETE", `/jobs/${id}/files`),
+  discardKept: () => request<{ discarded: number }>("POST", "/staging/discard-kept"),
   removeJob: (id: string) => request<unknown>("DELETE", `/jobs/${id}`),
   /** A ready job's files one by one, for when the whole download did not work out. */
   jobFiles: (id: string) => request<{ files: JobFile[] }>("GET", `/jobs/${id}/files`).then((r) => r.files),

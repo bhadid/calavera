@@ -66,6 +66,8 @@ export interface Job {
   has_files: boolean;
   /** Finished tracks sitting in staging that could still be imported. */
   staged_tracks: number;
+  /** Bytes the finished job's files take in staging; 0 without files. */
+  files_bytes: number;
 }
 
 /** One file of a job that is ready to download. */
@@ -111,7 +113,8 @@ export interface Status {
   version: string;
   wrapper: WrapperStatus;
   library: { ok: boolean; problem: string | null; free_bytes: number | null };
-  staging: { free_bytes: number | null };
+  /** kept: files of finished jobs other than downloads waiting for a device. */
+  staging: { free_bytes: number | null; kept_bytes: number; kept_jobs: number };
   storefront: string;
 }
 
@@ -126,6 +129,7 @@ export interface Settings {
   delete_after_download: boolean;
   /** Hours a download for the device waits before its files are deleted otherwise. */
   keep_ready_hours: number;
+  keep_files_days: number;
 }
 
 export interface Album {

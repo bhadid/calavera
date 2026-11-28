@@ -24,8 +24,9 @@ _TRACK_RE = re.compile(r"^Track (\d+) of (\d+)")
 # amdl prints its message right after the bar, on the same line: the text
 # after the bar is kept.
 _PERCENT_RE = re.compile(r"^(Downloading|Decrypting)\.\.\.\s+(\d+)%(?:\s*\([^)]*\))?")
-# amdl's reasons for a failed track or link: "Failed to run v4: …".
-_FAILURE_RE = re.compile(r"^Failed to \S.*:")
+# amdl's reasons for a failed track or link: "Failed to run v4: …", at times
+# after the time it took: "[1s] Failed to run v4: …".
+_FAILURE_RE = re.compile(r"^(?:\[[^\]]*\]\s*)?(Failed to \S.*:.*)")
 _QUALITY_RE = re.compile(r"^(\d+)-bit / (\d+) Hz")
 _SUMMARY_RE = re.compile(r"Completed:\s*(\d+)\s*/\s*(\d+).*?Warnings:\s*(\d+).*?Errors:\s*(\d+)")
 
@@ -158,8 +159,8 @@ class Progress:
             self.quality = f"{m[1]}-bit / {rate / 1000:g} kHz"
         elif m := _SUMMARY_RE.search(line):
             self.summaries.append(Summary(*(int(g) for g in m.groups())))
-        elif _FAILURE_RE.match(line):
-            self.failures.append(line)
+        elif m := _FAILURE_RE.match(line):
+            self.failures.append(m[1])
         return line
 
 

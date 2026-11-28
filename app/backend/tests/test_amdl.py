@@ -88,3 +88,9 @@ def test_config_points_downloads_at_the_job_folder_and_never_converts():
     assert cfg["general"]["exit-on-error"] is True
     assert cfg["media"]["alac-max"] == 96000
     assert cfg["convert"]["after-download"] is False
+
+
+def test_a_failure_after_its_time_is_still_a_failure():
+    progress = amdl.Progress()
+    progress.feed("[1s] Failed to run v4: write /staging/x/music/a.m4a: no space left on device")
+    assert progress.failures == ["Failed to run v4: write /staging/x/music/a.m4a: no space left on device"]

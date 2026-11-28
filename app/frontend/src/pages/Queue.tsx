@@ -39,10 +39,12 @@ const jobTitle = (job: Job) => job.title || (job.kind === "album" ? "Album" : "S
 const forDevice = (job: Job) => job.options.destination === "device";
 const readyToFetch = (job: Job) => job.status === "ready" && job.has_files;
 
-/** When ready jobs' files are deleted: the two settings (defaults until they are known). */
+/** When jobs' files are deleted: the settings (defaults until they are known). */
 interface Keep {
   hours: number;
   afterDownload: boolean;
+  /** Days the files of a download that was not imported are kept. */
+  days: number;
   /** The time now, in seconds; moves on every 30 seconds for the countdowns. */
   now: number;
 }
@@ -50,7 +52,7 @@ interface Keep {
 const FETCHED_GRACE = 600;
 
 function useKeep(): Keep {
-  const [keep, setKeep] = useState({ hours: 24, afterDownload: true });
+  const [keep, setKeep] = useState({ hours: 24, afterDownload: true, days: 7 });
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now() / 1000), 30_000);
@@ -60,7 +62,7 @@ function useKeep(): Keep {
     let alive = true;
     api
       .settings()
-      .then((r) => alive && setKeep({ hours: r.settings.keep_ready_hours, afterDownload: r.settings.delete_after_download }))
+      .then((r) => alive && setKeep({ hours: r.settings.keep_ready_hours, afterDownload: r.settings.delete_after_download, days: r.settings.keep_files_days }))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -76,6 +78,16 @@ function keptUntil(job: Job, keep: Keep): string {
   if (!job.fetched_at) return `Deleted in ${timeLeft(byTime - keep.now)}`;
   const at = keep.afterDownload ? Math.min(byTime, job.fetched_at + FETCHED_GRACE) : byTime;
   return `Downloaded · deleted in ${timeLeft(at - keep.now)}`;
+}
+
+// Jobs whose downloaded files stay in staging for a while (jobs.KEEPS_FILES).
+const KEEPS_FILES = ["failed", "interrupted", "skipped"];
+
+/** "Downloaded files (640 MB) are deleted in 6 days." */
+function filesKept(job: Job, keep: Keep): string {
+  if (!job.finished_at) return "";
+  const left = job.finished_at + keep.days * 86400 - keep.now;
+  return `Downloaded files (${bytes(job.files_bytes)}) are deleted in ${timeLeft(left)}.`;
 }
 
 function day(seconds: number): string {
@@ -404,6 +416,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
           {(job.status === "failed" || job.status === "interrupted") && job.error && <p className="error">{job.error}</p>}
           {(job.status === "skipped" || job.status === "done") && job.detail && <p className="muted">{job.detail}</p>}
           {canKeep && <p className="muted">{plural(job.staged_tracks, "track")} finished downloading and can be kept.</p>}
+          {job.has_files && KEEPS_FILES.includes(job.status) && <p className="muted">{filesKept(job, policy)}</p>}
           {job.status === "ready" && (
             <p className="muted">
               {fetchable ? `${keptUntil(job, policy)}.` : job.fetched_at ? "Downloaded to a device." : "Expired before it was downloaded."}

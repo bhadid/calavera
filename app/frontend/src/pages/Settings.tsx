@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useAccent } from "../lib/accent";
 import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
-import { atTime, bytes } from "../lib/format";
+import { atTime, bytes, plural } from "../lib/format";
 import { useSettingsDraft } from "../lib/hooks/settings";
 import { useStore } from "../lib/store";
 import { useTheme, type Theme } from "../lib/theme";
 import type { MediaServer, Settings } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
+import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
 import { Notice, span } from "../components/tiles";
 
@@ -21,6 +22,12 @@ const COVERS: { value: Settings["cover_size"]; label: string }[] = [
   { value: 1400, label: "1400" },
   { value: 3000, label: "3000" },
   { value: 5000, label: "5000 px" },
+];
+const KEEP_FILES: { value: number; label: string }[] = [
+  { value: 1, label: "1 day" },
+  { value: 3, label: "3 days" },
+  { value: 7, label: "1 week" },
+  { value: 14, label: "2 weeks" },
 ];
 const KEEP: { value: number; label: string }[] = [
   { value: 2, label: "2 h" },
@@ -146,6 +153,18 @@ export function SettingsPage() {
                     <Segmented label="Keep downloads for" value={draft.keep_ready_hours} options={KEEP} onChange={(v) => set("keep_ready_hours", v)} />
                   </div>
                 </div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong>Keep files not imported for</strong>
+                    <span>
+                      Downloads that failed, were interrupted or found the album already in the library. Keep and Add missing
+                      tracks use these files until then.
+                    </span>
+                  </div>
+                  <div className="setting-control">
+                    <Segmented label="Keep files not imported for" value={draft.keep_files_days} options={KEEP_FILES} onChange={(v) => set("keep_files_days", v)} />
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -259,7 +278,10 @@ export function SettingsPage() {
             <dt>Library</dt>
             <dd>{status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}</dd>
             <dt>Staging</dt>
-            <dd>{status ? `${bytes(status.staging.free_bytes)} free` : "…"}</dd>
+            <dd>
+              {status ? `${bytes(status.staging.free_bytes)} free` : "…"}
+              {status && status.staging.kept_jobs > 0 && <StagingKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />}
+            </dd>
             <dt>Apple Music</dt>
             <dd>{status ? (status.wrapper.ready ? `Signed in, store ${status.wrapper.regions.join(", ")}` : "Not signed in") : "…"}</dd>
             <dt>Version</dt>
@@ -300,6 +322,41 @@ export function SettingsPage() {
  * that new albums show up at once. Set up in .env only: the UI has no login,
  * so it never shows or takes the password.
  */
+/** "· 1.2 GB kept by 3 jobs", and a way to discard them at once. */
+function StagingKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
+  const { notify, refreshStatus } = useStore();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  async function discard() {
+    const ok = await confirm({
+      title: "Discard kept files?",
+      message:
+        `Deletes ${bytes(bytesKept)} of downloaded files kept by ${plural(jobs, "job")} that failed, were interrupted ` +
+        "or found the album already in the library. Downloads waiting for a device stay. Your library stays as it is.",
+      action: "Discard",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.discardKept();
+      refreshStatus();
+    } catch (e) {
+      notify(e instanceof ApiError ? e.message : "That did not work.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {` · ${bytes(bytesKept)} kept by ${plural(jobs, "job")} `}
+      <button className="btn btn-plain btn-small" disabled={busy} onClick={discard}>
+        Discard kept files
+      </button>
+    </>
+  );
+}
+
 function MediaServerTile() {
   const [server, setServer] = useState<MediaServer | null>(null);
   const [busy, setBusy] = useState(false);

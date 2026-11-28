@@ -36,10 +36,16 @@ Staging: each job owns `<staging>/<job id>/`. It is deleted when the job ends
 all, until the job is retried or removed. A `ready` job's files are deleted
 `keep_ready_hours` after it finished, or with `delete_after_download`
 `FETCHED_GRACE` seconds after the browser got all of them (see `expired`).
+The files of `failed`, `interrupted` and `skipped` jobs are deleted
+`keep_files_days` after they finished (see `stale_files`). Before a download,
+the job's size is estimated and checked against the free space in staging
+and the library (see space.py).
 """
 from __future__ import annotations
 
 import asyncio
+import os
+import re
 import shutil
 import time
 import uuid
@@ -47,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import amdl, audio, library, urls
+from . import amdl, audio, library, space, urls
 from .catalog import Catalog, CatalogError
 from .config import Config
 from .db import Database
@@ -57,12 +63,15 @@ from .settings import Settings
 from .wrapper import WrapperClient
 
 ACTIVE = ("queued", "running")
-MIN_FREE_BYTES = 1 << 30  # refuse to start a download with less than 1 GiB free in staging
 SWEEP_SECONDS = 120  # how often expired downloads are looked for
 # A download sent completely is kept this much longer: time to download it
 # again if saving failed, or to fetch it on another device.
 FETCHED_GRACE = 600
 DESTINATIONS = ("library", "device")
+# Finished jobs whose staging files are kept for a while (see stale_files);
+# `ready` has rules of its own.
+KEEPS_FILES = ("failed", "interrupted", "skipped")
+_JOB_ID = re.compile(r"^[0-9a-f]{12}$")  # see enqueue
 
 
 class JobError(Exception):
@@ -103,6 +112,15 @@ def expired(jobs: list[dict[str, Any]], now: float, hours: int, after_download: 
     return due
 
 
+def stale_files(jobs: list[dict[str, Any]], now: float, days: int) -> list[str]:
+    """Finished jobs whose kept staging files are due for deletion: those of
+    KEEPS_FILES that finished `days` ago or longer."""
+    return [
+        j["id"] for j in jobs
+        if j["status"] in KEEPS_FILES and j.get("finished_at") and now - j["finished_at"] >= days * 86400
+    ]
+
+
 def failure_reason(failures: list[str]) -> str:
     """What to tell the user about amdl's "Failed to …" lines: the first one,
     and what it means when the wrapper could not get a decryption key."""
@@ -112,7 +130,9 @@ def failure_reason(failures: list[str]) -> str:
     if len(reason) > 300:
         reason = reason[:300] + "…"
     reason = f"amdl: {reason}."
-    if "/key" in failures[0]:
+    if space.out_of_space(failures[0]):
+        reason += " The staging folder is full: free up space, then keep the finished tracks or retry."
+    elif "/key" in failures[0]:
         reason += (
             " Apple refused the decryption key, which usually means the Apple Music session has expired:"
             " sign in again on Account, then retry."
@@ -185,6 +205,50 @@ class JobManager:
                     else f"The files were kept {_plural(hours, 'hour')} and are now removed."
                 ) + " Retry to download again.")
                 self._update(job_id)
+        days = settings.keep_files_days
+        for job_id in stale_files(self._db.list_jobs(list(KEEPS_FILES)), now or time.time(), days):
+            if self.staging_dir(job_id).exists():
+                shutil.rmtree(self.staging_dir(job_id), ignore_errors=True)
+                job = self._db.get_job(job_id)
+                again = (
+                    " Add missing tracks downloads what the album folder lacks."
+                    if job and job["status"] == "skipped" and job["kind"] == "album" else " Retry to download again."
+                )
+                self._log(job_id, f"The downloaded files were kept {_plural(days, 'day')} and are now removed.{again}")
+                self._update(job_id)
+        self._remove_orphans()
+
+    def _remove_orphans(self) -> None:
+        """Delete staging folders of jobs that no longer exist (left behind if
+        Calavera stopped while removing one). Only folders named like a job
+        id: anything else in the staging folder is not Calavera's."""
+        try:
+            entries = list(os.scandir(self._config.staging_dir))
+        except OSError:
+            return
+        known = {j["id"] for j in self._db.list_jobs()}
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False) and _JOB_ID.match(entry.name) and entry.name not in known:
+                shutil.rmtree(entry.path, ignore_errors=True)
+
+    def kept_files(self) -> tuple[int, int]:
+        """Bytes and number of finished jobs, other than `ready` ones, that keep
+        files in staging."""
+        sizes = [
+            space.folder_size(self.staging_dir(j["id"]))
+            for j in self._db.list_jobs(list(KEEPS_FILES)) if self.staging_dir(j["id"]).exists()
+        ]
+        return sum(sizes), len(sizes)
+
+    def discard_kept(self) -> int:
+        """Discard the files of every finished job except `ready` ones (those
+        are downloads waiting for a device). Returns how many jobs had files."""
+        count = 0
+        for job in self._db.list_jobs(list(KEEPS_FILES)):
+            if self.staging_dir(job["id"]).exists():
+                self.discard_files(job["id"])
+                count += 1
+        return count
 
     def fetched(self, job_id: str) -> None:
         """The browser got all of a ready job's files."""
@@ -266,6 +330,7 @@ class JobManager:
         # Tracks sitting in staging that could still be imported.
         finished = job["status"] not in ACTIVE
         job["staged_tracks"] = len(self._staged_tracks(job["id"])) if job["has_files"] and finished else 0
+        job["files_bytes"] = space.folder_size(self.staging_dir(job["id"])) if job["has_files"] and finished else 0
         return job
 
     def staged_albums(self, job_id: str) -> list[StagedAlbum]:
@@ -457,9 +522,13 @@ class JobManager:
                 await self._check_library()
             self._log(job_id, "Continuing with the files already downloaded; nothing is downloaded again.")
             await asyncio.to_thread(self._drop_unfinished, job_id)
+            if not device:
+                staged = await asyncio.to_thread(space.folder_size, job_dir)
+                self._check_library_space(staged, "these tracks")
         else:
             await self._preflight(check_library=not device)
             plan = await self._plan(job)
+            await self._check_space(job, plan, settings)
             shutil.rmtree(job_dir, ignore_errors=True)
             music_dir.mkdir(parents=True)
             await self._download(job, settings, job_dir, music_dir, plan)
@@ -523,8 +592,73 @@ class JobManager:
         if check_library:
             await self._check_library()
         self._config.staging_dir.mkdir(parents=True, exist_ok=True)
-        if shutil.disk_usage(self._config.staging_dir).free < MIN_FREE_BYTES:
-            raise JobError("Less than 1 GB is free in the staging folder.")
+
+    async def _estimate(self, job: dict[str, Any], plan: Plan | None, settings: Settings) -> space.Estimate:
+        """How much space the download will take (see space.py). Asks the
+        catalogue for the quality an album comes in, or for a song's length;
+        either answer is remembered from looking the item up before."""
+        cap = settings.max_sample_rate
+        durations: list[int] = []
+        hires, listed = False, None
+        try:
+            if plan is not None:
+                durations = [t.get("duration_ms", 0) for t in plan.wanted]
+                hires = any("hi-res-lossless" in t.get("traits", []) for t in plan.wanted)
+                listed = await asyncio.wait_for(self._catalog.album_quality(job["storefront"], job["apple_id"]), timeout=15)
+            elif job["kind"] == "song":
+                song = await asyncio.wait_for(
+                    self._catalog.song(job["storefront"], job["apple_id"], settings.language), timeout=15
+                )
+                durations, hires = [song.get("duration_ms", 0)], "hi-res-lossless" in song.get("traits", [])
+        except (CatalogError, asyncio.TimeoutError):
+            pass
+        return space.estimate(durations, space.assumed_quality(cap, hires or not durations, listed), settings.cover_size)
+
+    async def _check_space(self, job: dict[str, Any], plan: Plan | None, settings: Settings) -> None:
+        """Fail before downloading if the job will not fit in staging, or in
+        the library it is going to."""
+        estimate = await self._estimate(job, plan, settings)
+        device = for_device(job)
+        what = "this song" if job["kind"] == "song" else (
+            "this album" if plan is None or plan.whole_album else f"these {len(plan.wanted)} songs"
+            if len(plan.wanted) > 1 else "this song"
+        )
+        staging = self._config.staging_dir
+        shared = not device and space.same_disk(staging, self._config.library_dir)
+        needed = estimate.staging + (estimate.library if shared else 0)
+        free = shutil.disk_usage(staging).free
+        self._log(job["id"], f"About {space.fmt_bytes(needed)} needed in staging, {space.fmt_bytes(free)} free.")
+        if free < needed:
+            where = "on the disk that holds staging and the library" if shared else "in the staging folder"
+            message = f"Not enough space {where}: {what} needs about {space.fmt_bytes(needed)}, {space.fmt_bytes(free)} is free."
+            held, jobs = await asyncio.to_thread(self._held_by_others, job["id"])
+            if held:
+                message += (
+                    f" Downloaded files kept from {_plural(jobs, 'other job')} take {space.fmt_bytes(held)}: discard them"
+                    " in the Queue or in Settings, or wait until they are removed automatically."
+                )
+            raise JobError(message)
+        if not device and not shared:
+            self._check_library_space(estimate.library, what)
+
+    def _held_by_others(self, job_id: str) -> tuple[int, int]:
+        """Bytes and number of other jobs that keep files in staging, `ready` ones included."""
+        sizes = [
+            space.folder_size(self.staging_dir(j["id"]))
+            for j in self._db.list_jobs() if j["id"] != job_id and self.staging_dir(j["id"]).exists()
+        ]
+        return sum(sizes), len(sizes)
+
+    def _check_library_space(self, needed: int, what: str) -> None:
+        try:
+            free = shutil.disk_usage(self._config.library_dir).free
+        except OSError:
+            return  # unreadable: _check_library reports that
+        if free < needed:
+            raise JobError(
+                f"Not enough space in the library: {what} needs about {space.fmt_bytes(needed)}, "
+                f"{space.fmt_bytes(free)} is free."
+            )
 
     async def _plan(self, job: dict[str, Any]) -> Plan | None:
         """Decide which tracks to download. Returns None when the catalogue
@@ -666,7 +800,12 @@ class JobManager:
             self._check_cancel()
             try:
                 await asyncio.to_thread(audio.convert_to_flac, self._config.ffmpeg_bin, track)
-            except audio.AudioError as e:
+            except (audio.AudioError, OSError) as e:
+                if space.out_of_space(str(e)):
+                    raise JobError(
+                        "The staging folder is full. The tracks that finished downloading are kept: "
+                        "free up space, then keep them or retry."
+                    ) from e
                 raise JobError(f"FLAC conversion failed: {e}") from e
             self._update(
                 job_id, throttle=True, progress=round(0.85 + 0.1 * n / len(tracks), 4),
