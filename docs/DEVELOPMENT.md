@@ -139,12 +139,13 @@ scripts from a CDN, so its page cannot carry the Content-Security-Policy.
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Liveness. |
-| `GET /api/status` | Wrapper, library and staging state. |
+| `GET /api/status` | Wrapper, library and staging state; `staging.kept_bytes` and `kept_jobs` count the files of finished jobs other than device downloads. |
 | `GET /api/jobs` · `POST /api/jobs` | List jobs · queue links: `{"urls": [...]}`, or `{"items": [{"url": ..., "track_ids": [...]}]}` for chosen songs of an album. |
 | `GET /api/jobs/{id}` | One job with its log. |
 | `POST /api/jobs/{id}/cancel` · `/retry` | Cancel · run again from the start. |
 | `POST /api/jobs/{id}/import` | Import what the job has or can still get, adding to an existing album folder ("Keep N tracks", "Add missing tracks"). |
 | `DELETE /api/jobs/{id}/files` · `DELETE /api/jobs/{id}` | Discard staging files · remove the job. |
+| `POST /api/staging/discard-kept` | Discard the files of all finished jobs except downloads waiting for a device. |
 | `GET /api/events` | Server-Sent Events: `job`, `removed`, `log`. |
 | `GET` · `PUT /api/settings` | Read · change settings (partial updates accepted). |
 | `POST /api/account/login` · `/api/account/code` | Start a sign-in · submit the 2FA code. |

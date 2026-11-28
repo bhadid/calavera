@@ -33,3 +33,7 @@ class Settings(BaseModel):
     # Hours a download for the user's device waits in staging before its
     # files are deleted, when it is not downloaded (or the above is off).
     keep_ready_hours: int = Field(default=24, ge=1, le=168)
+    # Days the files of a download that was not imported (it failed, was
+    # interrupted, or found the album already in the library) stay in
+    # staging, for "Keep N tracks" and "Add missing tracks".
+    keep_files_days: int = Field(default=7, ge=1, le=30)

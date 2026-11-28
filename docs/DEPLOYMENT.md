@@ -114,11 +114,38 @@ read-only.
 
 ### Staging
 
-`STAGING_PATH` holds one download at a time (a few hundred MB to a few GB
-for a Hi-Res album) and is emptied after each import. Keep it on a local
-disk, not on the library's share: the import copies from staging to the
-library and reads every file back, which is twice the network traffic if
-both are on the NAS. The default `./data/staging` is fine.
+`STAGING_PATH` holds one download at a time and is emptied after each
+import. Keep it on a local disk, not on the library's share: the import
+copies from staging to the library and reads every file back, which is
+twice the network traffic if both are on the NAS. The default
+`./data/staging` is fine.
+
+How much it needs depends on the quality: roughly, per hour of music,
+
+| Quality | Per hour | An album of 45 minutes |
+|---|---|---|
+| 16-bit / 44.1 kHz (CD) | 0.5 GB | 0.4 GB |
+| 24-bit / 96 kHz (the default cap) | 1.4 GB | 1.1 GB |
+| 24-bit / 192 kHz | 2.2 GB | 1.6 GB |
+
+A single song takes 20 to 150 MB. A few GB of free space is comfortable;
+less works too, for smaller downloads.
+
+**Before each download, Calavera estimates its size** from the songs'
+lengths and the quality Apple offers (generously: loud masters compress
+poorly) and checks it against the free space. A job that would not fit
+fails at once with the numbers, for example *"this album needs about
+1.6 GB, 0.7 GB is free"*, and the queue goes on with the next job. The
+library's free space is checked the same way. If staging and the library
+are on the same disk, both count against it, as the import copies before
+staging is emptied.
+
+**What stays in staging:** downloads for a device until they are fetched or
+expire (*Settings → Keep downloads for*), and the files of downloads that
+were not imported (failed, interrupted, or the album was already in the
+library) for *Keep N tracks* and *Add missing tracks*, until they expire
+(*Settings → Keep files not imported for*, a week by default). *Settings →
+About* shows how much that is and discards it at once.
 
 ### The host clock
 
@@ -153,7 +180,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.8.8 https://github.com/bhadid/calavera.git
+git clone --branch v0.8.9 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -183,7 +210,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.8.8:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.8.9:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -343,7 +370,7 @@ docker compose down               # remove containers; session, queue and settin
 |---|---|---|
 | Apple session | `wrapper-session` Docker volume | restarts, rebuilds, `down`; **not** `down -v` |
 | Queue, history, settings | `data/calavera.db` | everything except deleting `data/` |
-| Downloads in progress | `STAGING_PATH` | emptied after each import |
+| Downloads in progress | `STAGING_PATH` | emptied after each import; kept files expire (see [Staging](#staging)) |
 
 Both containers restart by themselves after a reboot (`restart:
 unless-stopped`). A download running during a restart becomes
@@ -473,4 +500,6 @@ Do not copy the `wrapper-session` volume; sign in again on the new host.
 | Media server test fails with a certificate error | The media server's certificate is from a private CA; use its `http://` LAN or container address instead. |
 | Search fails, downloads work | Apple changed its web player; `app/backend/calavera/catalog.py` needs an update. |
 | A job fails with "N of M tracks downloaded" | The message gives amdl's reason; the job log has the rest. A refused `/key` means the session expired. |
+| *Not enough space in the staging folder* / *in the library* | The message gives the numbers. Discard kept files under *Settings → About*, free space on the disk, or set `STAGING_PATH` to a bigger disk; then *Retry*. |
+| *The staging folder is full* during a download | Something else filled the disk meanwhile. Tracks that finished are kept: free up space, then *Keep N tracks* or *Retry*. |
 | `lyrics http status=404` in the wrapper log | Harmless: Apple has no lyrics for that song, which is then saved without them. |

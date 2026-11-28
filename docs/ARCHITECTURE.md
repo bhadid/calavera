@@ -81,12 +81,17 @@ app/
 `JobManager._run` in `jobs.py`, one job at a time:
 
 1. **Preflight.** Fails early, before any download, if the wrapper is not
-   signed in, the library is unusable, or staging has under 1 GB free.
+   signed in or the library is unusable.
 2. **Plan** (`plan.py`, album jobs). The catalogue says which songs exist
    and which of them Apple actually offers. Left out: songs that are not
    available, songs outside an explicit selection, and, in merge mode, tracks
    the album folder already has. A plain album job whose folder exists ends
    here as `skipped`; so does any job with nothing left to download.
+   **Space** (`space.py`): the download's size is estimated from the songs'
+   lengths and the quality Apple offers, at or below the user's cap, and
+   checked against the free space in staging and in the library (added
+   together when both are on one file system). A job that would not fit
+   fails here with the numbers; the queue continues.
 3. **Download.** amdl runs with a config file generated for this job and
    writes Apple Lossless files to `<staging>/<job id>/music/<Artist>/<Album>/`.
    It gets the album link when the whole album is wanted, otherwise one song
@@ -182,9 +187,11 @@ contaminate the next one.
 | Apple session | `wrapper-session` volume | `docker compose down -v` |
 | Supervisor control token | `control` volume | same; recreated on start |
 | Queue, history, logs, settings | `data/calavera.db` (SQLite, WAL) | the file is deleted |
-| Downloads in progress | `STAGING_PATH/<job id>/` | job finishes or is discarded |
+| Downloads in progress | `STAGING_PATH/<job id>/` | job finishes or is discarded; kept files of jobs that did not import expire after `keep_files_days`, device downloads after `keep_ready_hours` |
 
-On start, jobs found in `running` state are marked `interrupted`.
+On start, jobs found in `running` state are marked `interrupted`. The sweeper
+(every two minutes) deletes expired files and staging folders named like a
+job id that belong to no job; nothing else in `STAGING_PATH` is touched.
 
 ## Live updates
 
