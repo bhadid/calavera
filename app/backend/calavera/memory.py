@@ -23,7 +23,7 @@ from .catalog import CatalogError, NotInCatalog
 # an album changes rarely, the quality it is offered in hardly ever.
 SEARCH = ARTIST = 15 * 60
 ALBUM = 60 * 60
-QUALITY = 24 * 60 * 60
+QUALITY = STOREFRONTS = 24 * 60 * 60
 
 
 class Memory:

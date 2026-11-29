@@ -1,9 +1,101 @@
 import { useEffect, useState } from "react";
+import { api, ApiError } from "../lib/api";
 import { dayAndTime, duration } from "../lib/format";
+import { useSettingsDraft } from "../lib/hooks/settings";
+import type { Storefront } from "../lib/types";
 import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
 import { Icon } from "../components/Icon";
 import { accountState } from "../components/Layout";
 import { Notice, span } from "../components/tiles";
+
+/**
+ * The store search looks in and the language of the catalogue's titles, as
+ * drop-downs of what Apple offers: nothing can be mistyped, and Automatic
+ * (empty) is always the first choice. Saved with the other settings.
+ */
+function StoreAndLanguage({ accountStore, settings }: { accountStore: string; settings: ReturnType<typeof useSettingsDraft> }) {
+  const { saved, draft, set, error } = settings;
+  const [stores, setStores] = useState<Storefront[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    api
+      .storefronts()
+      .then((r) => setStores(r.storefronts))
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : "Apple's list of stores could not be loaded."));
+  }, []);
+  if (!draft || !saved) return null;
+
+  const byId = new Map((stores ?? []).map((s) => [s.id, s]));
+  const auto = byId.get(accountStore);
+  const store = byId.get(draft.storefront || accountStore);
+  // A saved value Apple does not list (or a list that did not load) stays a choice.
+  const storeIds = (stores ?? []).map((s) => s.id);
+  const extraStore = draft.storefront && !storeIds.includes(draft.storefront) ? draft.storefront : "";
+  const languages = store?.languages ?? [];
+  const extraLanguage = draft.language && !languages.includes(draft.language) ? draft.language : "";
+  const notOffered = Boolean(stores && store && extraLanguage);
+
+  return (
+    <section className="tile" style={span(2, 4, 6)} aria-labelledby="store-heading">
+        <div className="tile-head" id="store-heading">
+          <Icon name="search" size={16} />
+          Store and language
+        </div>
+        {error && <Notice tone="bad" role="alert">{error}</Notice>}
+        {loadError && <p className="help bad">{loadError} The current choices are kept.</p>}
+        <div>
+          <div className="setting">
+            <label className="setting-text" htmlFor="storefront">
+              <strong>Store for search</strong>
+              <span>Where search and album pages look. Automatic uses the store of the signed-in account (recommended): another store can list songs this account cannot download.</span>
+            </label>
+            <div className="setting-control">
+              <div className="select">
+              <select id="storefront" className="field-input" value={draft.storefront} onChange={(e) => set("storefront", e.target.value)}>
+                <option value="">Automatic ({auto?.name ?? accountStore.toUpperCase()})</option>
+                {extraStore && <option value={extraStore}>{extraStore.toUpperCase()}</option>}
+                {(stores ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" size={14} weight={2.4} />
+              </div>
+            </div>
+          </div>
+          <div className="setting">
+            <label className="setting-text" htmlFor="language">
+              <strong>Metadata language</strong>
+              <span>
+                The language of titles, genres and folder names in new downloads. Changing it can make an album that is already in
+                the library land in a second folder.
+              </span>
+            </label>
+            <div className="setting-control">
+              <div className="select">
+              <select id="language" className="field-input" value={draft.language} onChange={(e) => set("language", e.target.value)}>
+                <option value="">Automatic{store ? ` (${store.default_language})` : ""}</option>
+                {extraLanguage && <option value={extraLanguage}>{extraLanguage}</option>}
+                {languages.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" size={14} weight={2.4} />
+              </div>
+            </div>
+          </div>
+          {notOffered && store && (
+            <p className="help warn">
+              The {store.name} store does not offer {extraLanguage}; Apple answers in {store.default_language} instead.
+            </p>
+          )}
+        </div>
+      </section>
+  );
+}
 
 function Countdown({ deadline }: { deadline: number }) {
   return <strong className="num">{duration(useSecondsLeft(deadline) * 1000)} min</strong>;
@@ -15,6 +107,8 @@ export function AccountPage() {
     email, setEmail, password, setPassword, code, setCode, error, busy, submitLogin, submitCode,
   } = useSignIn();
   const account = accountState(status);
+  const settings = useSettingsDraft();
+  const { dirty, undo, save, saving } = settings;
   // Signed in, the form waits behind a button: signing in again is rare.
   const [again, setAgain] = useState(false);
   // A finished sign-in puts the form away again.
@@ -200,8 +294,23 @@ export function AccountPage() {
                 </pre>
               </section>
             )}
+
+            <StoreAndLanguage accountStore={wrapper.regions[0] ?? status.storefront} settings={settings} />
           </div>
         </>
+      )}
+      {dirty && (
+        <div className="savebar">
+          <strong>Unsaved changes</strong>
+          <div className="actions">
+            <button type="button" className="btn btn-gray btn-small" disabled={saving} onClick={undo}>
+              Undo
+            </button>
+            <button type="button" className="btn btn-filled btn-small" disabled={saving} onClick={() => save()}>
+              Save
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

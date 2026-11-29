@@ -29,7 +29,7 @@ from .config import load as load_config
 from .db import Database
 from .jobs import JobError, JobManager, StagedAlbum
 from .media import MediaServer, MediaServerError
-from .memory import ALBUM, ARTIST, QUALITY, SEARCH, Memory
+from .memory import ALBUM, ARTIST, QUALITY, SEARCH, STOREFRONTS, Memory
 from .plan import track_file_stem
 from .settings import Settings
 from .wrapper import WrapperClient
@@ -223,21 +223,23 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get("/api/status")
     async def status():
         problem = await asyncio.to_thread(library.library_problem, config.library_dir, config.staging_dir)
-        try:
-            staging_free = shutil.disk_usage(config.staging_dir).free
-        except OSError:
-            staging_free = None
-        try:
-            library_free = shutil.disk_usage(config.library_dir).free if not problem else None
-        except OSError:
-            library_free = None
+        def usage(path, ok: bool = True) -> tuple[int | None, int | None]:
+            """Free and total bytes of the disk `path` is on; None if unknown."""
+            try:
+                du = shutil.disk_usage(path) if ok else None
+            except OSError:
+                du = None
+            return (du.free, du.total) if du else (None, None)
+
+        staging_free, staging_total = usage(config.staging_dir)
+        library_free, library_total = usage(config.library_dir, not problem)
         kept_bytes, kept_jobs = await asyncio.to_thread(jobs.kept_files)
         leftovers = await asyncio.to_thread(library.leftovers, config.library_dir) if not problem else 0
         return {
             "version": __version__,
             "wrapper": await wrapper.status(),
-            "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free, "leftovers": leftovers},
-            "staging": {"free_bytes": staging_free, "kept_bytes": kept_bytes, "kept_jobs": kept_jobs},
+            "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free, "total_bytes": library_total, "leftovers": leftovers},
+            "staging": {"free_bytes": staging_free, "total_bytes": staging_total, "kept_bytes": kept_bytes, "kept_jobs": kept_jobs},
             "storefront": await storefront(),
         }
 
@@ -519,6 +521,12 @@ def create_app(config: Config | None = None) -> FastAPI:
             return await memory.get(key, lifetime, fetch, fresh)
         except CatalogError as e:
             raise HTTPException(502, str(e)) from e
+
+    @app.get("/api/catalog/storefronts")
+    async def catalog_storefronts():
+        """Apple's stores and the languages each offers, for the Account page."""
+        stores, stale = await remembered(("storefronts",), STOREFRONTS, catalog.storefronts, False)
+        return {"storefronts": stores, "stale_since": stale}
 
     @app.get("/api/catalog/search")
     async def catalog_search(q: str, fresh: bool = False):

@@ -538,7 +538,7 @@ h1 {
 /* A grid of equal small tiles (albums), filling the width. */
 .bento-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
   gap: var(--gap);
 }
 
@@ -933,6 +933,91 @@ button.pill {
   background: var(--tile-2);
   font-size: 1.0625rem; /* 17 px: no zoom on focus in iOS */
 }
+/* A status tile: a label, a value in large type, a bar, a note (Settings → Storage). */
+.tile.stat {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.stat-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--label-2);
+}
+.stat-value {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.stat-value small {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--label-2);
+}
+.stat-note {
+  font-size: 0.8125rem;
+  color: var(--label-2);
+}
+.stat-note.bad {
+  color: var(--alert);
+}
+.meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--label-2);
+}
+/* A button that reads as a word in running text. */
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.text-button.danger {
+  color: var(--alert);
+}
+.text-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* A native drop-down with its own arrow, kept clear of the field's edge in every browser. */
+.select {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  cursor: pointer;
+}
+.select svg {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%) rotate(90deg);
+  color: var(--label-2);
+  pointer-events: none;
+}
+.setting-control .select {
+  width: 240px;
+  max-width: 100%;
+}
+.setting-control .select .field-input {
+  width: 100%;
+}
 .field-input::placeholder {
   color: var(--label-3);
 }
@@ -1209,6 +1294,46 @@ button.row {
   .details {
     padding-left: var(--pad);
   }
+}
+/* A result: the folder in full, the format under it. */
+.details .result {
+  display: grid;
+  gap: 2px;
+}
+.details .result .muted {
+  font-size: 0.875rem;
+}
+.details > .actions {
+  margin-top: 4px;
+}
+/* On a narrow tile, Download shows only its icon, so the actions fit on one line. */
+@container (max-width: 480px) {
+  .details .btn-dl {
+    width: 34px;
+    padding: 0;
+  }
+  .details .btn-dl .btn-text {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  @container (max-width: 480px) {
+    .details .btn-dl {
+      width: 44px;
+    }
+  }
+}
+/* An open entry is tinted as a whole, its row and its details. */
+.row-group.open {
+  background: color-mix(in srgb, var(--fill) 55%, transparent);
+}
+.row-group.open > button.row:hover {
+  background: none;
+}
+.row-group.open::before,
+.row-group.open + .row::before,
+.row-group.open + .row-group::before {
+  left: 0;
 }
 .details .error {
   color: var(--alert);
@@ -1535,23 +1660,14 @@ button.row {
 .album-tile .act {
   margin-top: auto;
   padding-top: 4px;
-  container-type: inline-size;
 }
-/* The tile's action fills its width; where "Add to library" does not fit,
-   it says "Add" (the button's accessible name stays the full label). */
+/* The tile's action fills its width. */
 .album-tile .act .btn {
   width: 100%;
 }
-.label-short {
-  display: none;
-}
-@container (max-width: 150px) {
-  .act .label-long {
-    display: none;
-  }
-  .act .label-short {
-    display: inline;
-  }
+/* The "+" is drawn with room on its left; pulling it in centres what is seen. */
+.btn-add > svg:first-child {
+  margin-left: -3px;
 }
 .album-tile .cover-link {
   display: block;
@@ -1561,7 +1677,7 @@ button.row {
 .shelf {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(150px, 172px);
+  grid-auto-columns: minmax(176px, 192px);
   gap: var(--gap);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -1573,6 +1689,11 @@ button.row {
 }
 .shelf > * {
   scroll-snap-align: start;
+}
+/* Each album tile is as tall as its own content, title of one line or two. */
+.shelf,
+.bento-cards {
+  align-items: start;
 }
 /* A section on a page: its heading and what follows, at the page's distance. */
 .shelf-section {

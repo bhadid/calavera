@@ -13,6 +13,7 @@ import type {
   ReleaseGroup,
   SearchResults,
   Settings,
+  Storefront,
   Status,
 } from "./types";
 
@@ -110,6 +111,7 @@ export const api = {
   login: (email: string, password: string) => request<unknown>("POST", "/account/login", { email, password }),
   submitCode: (code: string) => request<unknown>("POST", "/account/code", { code }),
 
+  storefronts: () => request<{ storefronts: Storefront[]; stale_since: number | null }>("GET", "/catalog/storefronts"),
   search: (q: string, fresh?: boolean) => request<SearchResults>("GET", `/catalog/search${query({ q }, fresh)}`),
   album: (id: string, storefront?: string) =>
     request<AlbumDetail>("GET", `/catalog/albums/${encodeURIComponent(id)}${query({ sf: storefront })}`),
