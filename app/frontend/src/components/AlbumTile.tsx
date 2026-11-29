@@ -45,11 +45,17 @@ export function QueueButton({ url, appleId, inLibrary, label = "Add to library",
       className={`btn btn-tinted btn-small${compact ? " btn-icon" : ""}`}
       disabled={busy || Boolean(libraryProblem)}
       onClick={add}
-      aria-label={compact ? label : undefined}
+      aria-label={label}
       title={libraryProblem ?? (compact ? label : undefined)}
     >
       <Icon name="plus" size={17} weight={2.2} />
-      {!compact && label}
+      {/* A tile too narrow for the label shows "Add" (styles.css, .act). */}
+      {!compact && (
+        <>
+          <span className="label-long">{label}</span>
+          <span className="label-short" aria-hidden="true">Add</span>
+        </>
+      )}
     </button>
   );
 }

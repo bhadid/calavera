@@ -408,6 +408,12 @@ a {
   gap: var(--gap);
   padding-top: 44px;
 }
+/* A group of the page's parts in one element (the settings form) keeps the page's spacing. */
+.page-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
 /* Tiles placed straight on the page (a notice, the history) span its one column. */
 .page > *,
 .notices > * {
@@ -1118,9 +1124,12 @@ textarea.field-input {
 .row-group {
   position: relative;
 }
-a.row:hover,
-button.row:hover {
-  background: var(--fill);
+/* Only with a mouse: on a touch screen, hover sticks to the row last tapped. */
+@media (hover: hover) {
+  a.row:hover,
+  button.row:hover {
+    background: var(--fill);
+  }
 }
 button.row {
   width: 100%;
@@ -1193,7 +1202,7 @@ button.row {
 .details {
   display: grid;
   gap: 10px;
-  padding: 0 var(--pad) 16px calc(var(--pad) + 60px);
+  padding: 6px var(--pad) 16px calc(var(--pad) + 60px);
   font-size: 0.9375rem;
 }
 @container (max-width: 520px) {
@@ -1526,6 +1535,23 @@ button.row {
 .album-tile .act {
   margin-top: auto;
   padding-top: 4px;
+  container-type: inline-size;
+}
+/* The tile's action fills its width; where "Add to library" does not fit,
+   it says "Add" (the button's accessible name stays the full label). */
+.album-tile .act .btn {
+  width: 100%;
+}
+.label-short {
+  display: none;
+}
+@container (max-width: 150px) {
+  .act .label-long {
+    display: none;
+  }
+  .act .label-short {
+    display: inline;
+  }
 }
 .album-tile .cover-link {
   display: block;
