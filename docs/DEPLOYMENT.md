@@ -112,10 +112,18 @@ If this fails while the numbers match, the share maps users (NFS
 `root_squash` does not matter here, `all_squash` does) or is exported
 read-only.
 
+**While importing**, Calavera writes into a hidden folder at the library's
+root, `.calavera-incoming`, and moves the finished album into place from
+there; the folder is gone again after each import. It needs to be on the
+same file system as the rest of the library, which it is unless the library
+is assembled from several disks (mergerfs and the like). Calavera notices
+that and then copies next to the album instead.
+
 ### Staging
 
 `STAGING_PATH` holds one download at a time and is emptied after each
-import. Keep it on a local disk, not on the library's share: the import
+import. It must be a folder of its own, never the library itself (Calavera
+refuses to write to the library if it is). Keep it on a local disk, not on the library's share: the import
 copies from staging to the library and reads every file back, which is
 twice the network traffic if both are on the NAS. The default
 `./data/staging` is fine.
@@ -180,7 +188,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.8.9 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -210,7 +218,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.8.9:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.9.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -502,4 +510,5 @@ Do not copy the `wrapper-session` volume; sign in again on the new host.
 | A job fails with "N of M tracks downloaded" | The message gives amdl's reason; the job log has the rest. A refused `/key` means the session expired. |
 | *Not enough space in the staging folder* / *in the library* | The message gives the numbers. Discard kept files under *Settings → About*, free space on the disk, or set `STAGING_PATH` to a bigger disk; then *Retry*. |
 | *The staging folder is full* during a download | Something else filled the disk meanwhile. Tracks that finished are kept: free up space, then *Keep N tracks* or *Retry*. |
+| A folder `.calavera-incoming` at the library's root, or Settings mentions an interrupted import | Calavera stopped (crash, power loss) during an import. The library is as it was; what is in that folder is an unfinished copy. Calavera never deletes it by itself, since it can no longer prove it made it: remove it by hand. |
 | `lyrics http status=404` in the wrapper log | Harmless: Apple has no lyrics for that song, which is then saved without them. |

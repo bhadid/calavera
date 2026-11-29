@@ -222,7 +222,7 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.get("/api/status")
     async def status():
-        problem = await asyncio.to_thread(library.library_problem, config.library_dir)
+        problem = await asyncio.to_thread(library.library_problem, config.library_dir, config.staging_dir)
         try:
             staging_free = shutil.disk_usage(config.staging_dir).free
         except OSError:
@@ -232,10 +232,11 @@ def create_app(config: Config | None = None) -> FastAPI:
         except OSError:
             library_free = None
         kept_bytes, kept_jobs = await asyncio.to_thread(jobs.kept_files)
+        leftovers = await asyncio.to_thread(library.leftovers, config.library_dir) if not problem else 0
         return {
             "version": __version__,
             "wrapper": await wrapper.status(),
-            "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free},
+            "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free, "leftovers": leftovers},
             "staging": {"free_bytes": staging_free, "kept_bytes": kept_bytes, "kept_jobs": kept_jobs},
             "storefront": await storefront(),
         }

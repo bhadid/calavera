@@ -276,7 +276,11 @@ export function SettingsPage() {
         <section className="tile" style={span(2, 4, 6)} aria-label="System">
           <dl className="facts-list">
             <dt>Library</dt>
-            <dd>{status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}</dd>
+            <dd>
+              {status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}
+              {status && status.library.leftovers > 0 &&
+                ` · ${plural(status.library.leftovers, "interrupted import")} left in the folder .calavera-incoming at the library's root; it can be removed by hand.`}
+            </dd>
             <dt>Staging</dt>
             <dd>
               {status ? `${bytes(status.staging.free_bytes)} free` : "…"}
