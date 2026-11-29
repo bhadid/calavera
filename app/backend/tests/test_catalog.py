@@ -335,3 +335,25 @@ def test_missing_or_damaged_cover_colours_are_none():
     assert _album({"id": "1", "attributes": {"artwork": {"url": "x"}}})["colors"] is None
     damaged = {"bgColor": "zz0000", "textColor1": "000000", "textColor2": "000000", "textColor3": "000000", "textColor4": "000000"}
     assert _album({"id": "1", "attributes": {"artwork": damaged}})["colors"] is None
+
+
+def test_stores_come_by_name_with_their_default_language_first_page_by_page():
+    stores = [
+        {"id": "de", "attributes": {"name": "Germany", "defaultLanguageTag": "de-DE", "supportedLanguageTags": ["en-GB", "de-DE"]}},
+        {"id": "at", "attributes": {"name": "Austria", "defaultLanguageTag": "de-DE", "supportedLanguageTags": ["de-DE"]}},
+        {"id": "us", "attributes": {"name": "United States", "defaultLanguageTag": "en-US", "supportedLanguageTags": ["en-US", "es-MX"]}},
+    ]
+    asked: list[str] = []
+
+    def handler(request):
+        asked.append(str(request.url))
+        offset = int(request.url.params.get("offset", 0))
+        answer = {"data": stores[offset:offset + 2]}
+        if offset + 2 < len(stores):
+            answer["next"] = f"/v1/storefronts?offset={offset + 2}"
+        return httpx.Response(200, json=answer)
+
+    result = asyncio.run(catalog_answering(handler).storefronts())
+    assert [s["name"] for s in result] == ["Austria", "Germany", "United States"]
+    assert result[1] == {"id": "de", "name": "Germany", "default_language": "de-DE", "languages": ["de-DE", "en-GB"]}
+    assert asked[0].startswith("https://amp-api.music.apple.com/v1/storefronts?") and "offset=2" in asked[1]

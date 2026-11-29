@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAccent } from "../lib/accent";
 import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
@@ -107,18 +106,6 @@ export function SettingsPage() {
               <div>
                 <div className="setting">
                   <div className="setting-text">
-                    <strong id="flac-label">Convert to FLAC</strong>
-                    <span id="flac-help">
-                      Each track is converted from Apple Lossless and checked to decode to identical audio; only then is the original
-                      deleted. Off keeps Apple Lossless (.m4a).
-                    </span>
-                  </div>
-                  <div className="setting-control">
-                    <Switch checked={draft.flac} onChange={(v) => set("flac", v)} labelledBy="flac-label" describedBy="flac-help" />
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
                     <strong>Highest sample rate</strong>
                     <span>The best version at or below this rate is downloaded.</span>
                   </div>
@@ -144,62 +131,16 @@ export function SettingsPage() {
                     <Switch checked={draft.lyrics} onChange={(v) => set("lyrics", v)} labelledBy="lyrics-label" describedBy="lyrics-help" />
                   </div>
                 </div>
-              </div>
-            </section>
-          </div>
-
-          <h2 className="section-title">Apple Music</h2>
-          <div className="bento bento-fit">
-            <section className="tile" style={span(2, 4, 6)} aria-label="Apple Music">
-              <div>
                 <div className="setting">
                   <div className="setting-text">
-                    <strong>Account</strong>
-                    <span>{status ? (status.wrapper.ready ? `Signed in, store ${status.wrapper.regions.join(", ")}` : "Not signed in") : "…"}</span>
+                    <strong id="flac-label">Convert to FLAC</strong>
+                    <span id="flac-help">
+                      Each track is converted from Apple Lossless and checked to decode to identical audio; only then is the original
+                      deleted. Off keeps Apple Lossless (.m4a).
+                    </span>
                   </div>
                   <div className="setting-control">
-                    <Link className="btn btn-gray btn-small" to="/account">
-                      Open
-                    </Link>
-                  </div>
-                </div>
-                <div className="setting">
-                  <label className="setting-text" htmlFor="storefront">
-                    <strong>Store for search</strong>
-                    <span>Two-letter country code. Empty uses the store of the signed-in account.</span>
-                  </label>
-                  <div className="setting-control">
-                    <input
-                      id="storefront"
-                      className="field-input"
-                      type="text"
-                      value={draft.storefront}
-                      onChange={(e) => set("storefront", e.target.value.trim().toLowerCase())}
-                      placeholder={status ? `Automatic (${status.storefront})` : "Automatic"}
-                      maxLength={2}
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                </div>
-                <div className="setting">
-                  <label className="setting-text" htmlFor="language">
-                    <strong>Metadata language</strong>
-                    <span>For example en-GB. Must be one your store supports. Empty uses the store's own language.</span>
-                  </label>
-                  <div className="setting-control">
-                    <input
-                      id="language"
-                      className="field-input"
-                      type="text"
-                      value={draft.language}
-                      onChange={(e) => set("language", e.target.value.trim())}
-                      placeholder="Default"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
+                    <Switch checked={draft.flac} onChange={(v) => set("flac", v)} labelledBy="flac-label" describedBy="flac-help" />
                   </div>
                 </div>
               </div>
@@ -207,34 +148,42 @@ export function SettingsPage() {
           </div>
 
           <h2 className="section-title">Storage</h2>
+          {/* How full the disks are: status, so tiles of their own above the settings. */}
           <div className="bento bento-fit">
-            <section className="tile" style={span(2, 4, 6)} aria-label="Storage">
+            <section className="tile stat" style={span(1, 2, 3)} aria-label="Library">
+              <span className="stat-label">Library</span>
+              {!status ? (
+                <span className="stat-value">…</span>
+              ) : status.library.ok ? (
+                <DiskSpace free={status.library.free_bytes} total={status.library.total_bytes} />
+              ) : (
+                <span className="stat-note bad">{status.library.problem}</span>
+              )}
+              {status && status.library.leftovers > 0 && (
+                <span className="stat-note warn">
+                  {plural(status.library.leftovers, "interrupted import")} left in .calavera-incoming at the library's root; it can be
+                  removed by hand.
+                </span>
+              )}
+            </section>
+            <section className="tile stat" style={span(1, 2, 3)} aria-label="Staging">
+              <span className="stat-label">Staging</span>
+              {!status ? (
+                <span className="stat-value">…</span>
+              ) : (
+                <DiskSpace free={status.staging.free_bytes} total={status.staging.total_bytes} />
+              )}
+              {status && status.staging.kept_jobs > 0 && (
+                <span className="stat-note">
+                  {bytes(status.staging.kept_bytes)} kept by {plural(status.staging.kept_jobs, "failed or skipped download")} ·{" "}
+                  <DiscardKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />
+                </span>
+              )}
+            </section>
+          </div>
+          <div className="bento bento-fit">
+            <section className="tile" style={span(2, 4, 6)} aria-label="Storage settings">
               <div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Library</strong>
-                    <span>
-                      {status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}
-                      {status && status.library.leftovers > 0 &&
-                        ` · ${plural(status.library.leftovers, "interrupted import")} left in the folder .calavera-incoming at the library's root; it can be removed by hand.`}
-                    </span>
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Staging</strong>
-                    <span>
-                      {status ? `${bytes(status.staging.free_bytes)} free` : "…"}
-                      {status && status.staging.kept_jobs > 0 &&
-                        ` · ${bytes(status.staging.kept_bytes)} kept by ${plural(status.staging.kept_jobs, "failed or skipped download")}`}
-                    </span>
-                  </div>
-                  {status && status.staging.kept_jobs > 0 && (
-                    <div className="setting-control">
-                      <DiscardKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />
-                    </div>
-                  )}
-                </div>
                 <div className="setting">
                   <div className="setting-text">
                     <strong id="after-download-label">Delete after download</strong>
@@ -353,6 +302,25 @@ export function SettingsPage() {
   );
 }
 
+/** "2.1 TB free", a bar of how full the disk is, and "of 5.3 TB". */
+function DiskSpace({ free, total }: { free: number | null; total: number | null }) {
+  if (free === null) return <span className="stat-note">Free space unknown</span>;
+  const used = total ? Math.min(100, Math.max(0, Math.round((1 - free / total) * 100))) : null;
+  return (
+    <>
+      <span className="stat-value num">
+        {bytes(free)} <small>free</small>
+      </span>
+      {used !== null && (
+        <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} aria-label={`${used} % used`}>
+          <i style={{ width: `${used}%` }} />
+        </div>
+      )}
+      {total !== null && <span className="stat-note num">of {bytes(total)}</span>}
+    </>
+  );
+}
+
 /** Discards the kept files of all failed or skipped downloads at once. */
 function DiscardKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
   const { notify, refreshStatus } = useStore();
@@ -379,7 +347,7 @@ function DiscardKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
     }
   }
   return (
-    <button type="button" className="btn btn-danger btn-small" disabled={busy} onClick={discard}>
+    <button type="button" className="text-button danger" disabled={busy} onClick={discard}>
       Discard
     </button>
   );

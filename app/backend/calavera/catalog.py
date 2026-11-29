@@ -15,7 +15,8 @@ import time
 import httpx
 
 _WEB = "https://music.apple.com"
-_API = "https://amp-api.music.apple.com/v1/catalog"
+_ROOT = "https://amp-api.music.apple.com/v1"
+_API = f"{_ROOT}/catalog"
 _BUNDLE_RE = re.compile(r"/assets/index~[^\"'/]+\.js")
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+")
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
@@ -224,7 +225,7 @@ class Catalog:
             wanted = _PAUSE[0]
         self._paused_until = time.monotonic() + min(max(wanted, _PAUSE[0]), _PAUSE[1])
 
-    async def _get(self, path: str, params: dict) -> dict:
+    async def _get(self, path: str, params: dict, root: str = _API) -> dict:
         # After Apple asked for a pause nothing is sent until it is over, so
         # that impatient clicking cannot turn a pause into a block.
         wait = self._paused_until - time.monotonic()
@@ -234,7 +235,7 @@ class Catalog:
             for attempt in (0, 1):
                 token = await self._get_token(force=bool(attempt))
                 resp = await self._http.get(
-                    f"{_API}/{path}",
+                    f"{root}/{path}",
                     params={k: v for k, v in params.items() if v not in ("", None)},
                     headers={"Authorization": f"Bearer {token}", "Origin": _WEB},
                 )
@@ -269,6 +270,26 @@ class Catalog:
         while len(self._streams) > _STREAMS_KEPT:
             del self._streams[next(iter(self._streams))]
         return album
+
+    async def storefronts(self) -> list[dict]:
+        """Apple's stores, by name: `id` (the country code), `name`,
+        `default_language` and the `languages` the store offers, its default
+        first."""
+        stores, path, params = [], "storefronts", {"limit": 200}
+        for _ in range(10):  # 172 stores in 2026: one page; ten at most
+            page = await self._get(path, params, root=_ROOT)
+            for item in page.get("data", []):
+                a = item.get("attributes", {})
+                default = a.get("defaultLanguageTag", "")
+                languages = [default] + [t for t in a.get("supportedLanguageTags", []) if t != default]
+                stores.append({"id": item["id"], "name": a.get("name", item["id"]), "default_language": default, "languages": [t for t in languages if t]})
+            # "next" is a path from the API's root, e.g. /v1/storefronts?offset=200.
+            nxt = page.get("next")
+            if not nxt:
+                break
+            url = httpx.URL(nxt)
+            path, params = url.path.removeprefix("/v1/"), dict(url.params)
+        return sorted(stores, key=lambda s: s["name"])
 
     async def album_quality(self, storefront: str, album_id: str) -> dict | None:
         """The lossless quality an album is offered in: `bit_depth` and the

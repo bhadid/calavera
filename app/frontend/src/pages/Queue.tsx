@@ -391,7 +391,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
   const facts = [job.artist, job.kind === "album" ? "Album" : "Song", tracks ? plural(tracks, "track") : ""].filter(Boolean).join(" · ");
   const id = `job-${job.id}`;
   return (
-    <div className="row-group">
+    <div className={`row-group${open ? " open" : ""}`}>
       <button className="row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <Cover src={job.artwork_url} className="cover-sm" />
         <span className="row-text">
@@ -422,36 +422,46 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
               {fetchable ? `${keptUntil(job, policy)}.` : job.fetched_at ? "Downloaded to a device." : "Expired before it was downloaded."}
             </p>
           )}
-          {job.result.map((r, i) => (
-            <p key={i} className="muted path">
-              {r.status === "imported" && (
-                <>
-                  {r.path}/
-                  {r.tracks ? ` · ${plural(r.tracks, "track")}` : ""}
-                  {r.tracks && r.album_tracks && !selection && r.tracks < r.album_tracks ? ` of ${r.album_tracks}` : ""}
-                  {r.format ? ` · ${r.format.toUpperCase()}` : ""}
-                  {r.quality?.length ? ` · ${r.quality.join(", ")}` : ""}
-                </>
-              )}
-              {r.status === "exists" && <>Existing folder: {r.path}/</>}
-              {r.status === "ready" && fetchable && (
-                <>
-                  {[r.tracks ? plural(r.tracks, "track") : "", r.format?.toUpperCase(), r.quality?.join(", ")].filter(Boolean).join(" · ")}
-                </>
-              )}
-            </p>
-          ))}
+          {/* Each result: its folder on one line, the format below it. */}
+          {job.result.map((r, i) => {
+            const format = [
+              r.format?.toUpperCase(),
+              r.quality?.join(", "),
+              r.tracks
+                ? plural(r.tracks, "track") + (r.album_tracks && !selection && r.tracks < r.album_tracks ? ` of ${r.album_tracks}` : "")
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            if (r.status === "imported" || r.status === "exists")
+              return (
+                <p key={i} className="result">
+                  <span className="path">
+                    {r.status === "exists" && "Existing folder: "}
+                    {r.path}/
+                  </span>
+                  {r.status === "imported" && format && <span className="muted">{format}</span>}
+                </p>
+              );
+            if (r.status === "ready" && fetchable && format)
+              return (
+                <p key={i} className="result">
+                  <span className="muted">{format}</span>
+                </p>
+              );
+            return null;
+          })}
           <div className="actions">
             {fetchable && (
-              <a className="btn btn-filled btn-small" href={api.downloadUrl(job.id)} download>
+              <a className="btn btn-filled btn-small btn-dl" href={api.downloadUrl(job.id)} download aria-label="Download">
                 <Icon name="download" size={16} weight={2.2} />
-                Download
+                <span className="btn-text">Download</span>
               </a>
             )}
             {inLibrary && (
-              <a className="btn btn-gray btn-small" href={api.downloadUrl(job.id)} download title="Download from the library to this device">
+              <a className="btn btn-gray btn-small btn-dl" href={api.downloadUrl(job.id)} download aria-label="Download" title="Download from the library to this device">
                 <Icon name="download" size={16} weight={2.2} />
-                Download
+                <span className="btn-text">Download</span>
               </a>
             )}
             <Link className="btn btn-gray btn-small" to={jobPage(job)}>

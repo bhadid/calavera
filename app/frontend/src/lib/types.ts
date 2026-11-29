@@ -113,10 +113,18 @@ export interface Status {
   version: string;
   wrapper: WrapperStatus;
   /** leftovers: imports interrupted by a crash, left in the library's .calavera-incoming folder. */
-  library: { ok: boolean; problem: string | null; free_bytes: number | null; leftovers: number };
+  library: { ok: boolean; problem: string | null; free_bytes: number | null; total_bytes: number | null; leftovers: number };
   /** kept: files of finished jobs other than downloads waiting for a device. */
-  staging: { free_bytes: number | null; kept_bytes: number; kept_jobs: number };
+  staging: { free_bytes: number | null; total_bytes: number | null; kept_bytes: number; kept_jobs: number };
   storefront: string;
+}
+
+/** An Apple Music store and the languages it offers (its default first). */
+export interface Storefront {
+  id: string;
+  name: string;
+  default_language: string;
+  languages: string[];
 }
 
 export interface Settings {
