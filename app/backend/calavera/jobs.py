@@ -121,6 +121,14 @@ def stale_files(jobs: list[dict[str, Any]], now: float, days: int) -> list[str]:
     ]
 
 
+def kept_note(finished: int) -> str:
+    """The end of a failed download's message: what can still be kept."""
+    if not finished:
+        return " Nothing was imported, and no track finished downloading."
+    which = "the track that finished" if finished == 1 else f"the {finished} tracks that finished"
+    return f" Nothing was imported; {which} can be kept."
+
+
 def failure_reason(failures: list[str]) -> str:
     """What to tell the user about amdl's "Failed to …" lines: the first one,
     and what it means when the wrapper could not get a decryption key."""
@@ -581,7 +589,7 @@ class JobManager:
 
     # -- stages ------------------------------------------------------------------
     async def _check_library(self) -> None:
-        problem = await asyncio.to_thread(library.library_problem, self._config.library_dir)
+        problem = await asyncio.to_thread(library.library_problem, self._config.library_dir, self._config.staging_dir)
         if problem:
             raise JobError(problem)
 
@@ -758,18 +766,31 @@ class JobManager:
         summary = result.progress.summary
         reason = failure_reason(result.progress.failures)
         if summary is None:
-            raise JobError(f"The downloader stopped without a result (exit code {result.exit_code}). {reason or 'See the log.'}")
+            kept = await self._keep_finished(job_id)
+            raise JobError(
+                f"The downloader stopped without a result (exit code {result.exit_code}). {reason or 'See the log.'}"
+                + kept_note(kept)
+            )
         if not summary.clean or result.exit_code != 0 or (expected and summary.completed < expected):
             total = max(summary.total, expected)
+            kept = await self._keep_finished(job_id)
             raise JobError(
                 f"{summary.completed} of {total} tracks downloaded, {total - summary.completed} failed. "
                 + (reason or "See the log for the reason.")
-                + " Nothing was imported; you can keep the downloaded tracks."
+                + kept_note(kept)
             )
 
+    async def _keep_finished(self, job_id: str) -> int:
+        """After a failed download: remove the tracks it left unfinished
+        (staging only; amdl cannot resume them), so that what the job offers
+        to keep is only what finished. Returns how many finished."""
+        await asyncio.to_thread(self._drop_unfinished, job_id)
+        return len(self._staged_tracks(job_id))
+
     def _drop_unfinished(self, job_id: str) -> None:
-        """Before continuing from staged files, remove tracks the download
-        left incomplete. Staging only; the library is not involved."""
+        """Remove tracks a download left incomplete: after it failed, and
+        before continuing from staged files. Staging only; the library is
+        not involved."""
         for track in self._staged_tracks(job_id):
             try:
                 audio.check_finished(track, _codec(track))

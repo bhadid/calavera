@@ -256,3 +256,24 @@ def test_keep_files_days_has_bounds():
         Settings(keep_files_days=0)
     with pytest.raises(ValueError):
         Settings(keep_files_days=31)
+
+
+def test_a_failed_download_keeps_only_finished_tracks(tmp_path, make_track):
+    jobs, db = manager(tmp_path)
+    db.insert_job(job(status="running"))
+    album = tmp_path / "staging" / "aaaaaaaaaaaa" / "music" / "Artist" / "Album"
+    make_track(album / "01. Done.m4a", title="Done")
+    cut = make_track(album / "02. Cut.m4a", title="Cut")
+    cut.write_bytes(cut.read_bytes()[: len(cut.read_bytes()) // 3])
+    assert asyncio.run(jobs._keep_finished("aaaaaaaaaaaa")) == 1
+    assert sorted(p.name for p in album.iterdir()) == ["01. Done.m4a"]
+
+
+@pytest.mark.parametrize("n, note", [
+    (0, " Nothing was imported, and no track finished downloading."),
+    (1, " Nothing was imported; the track that finished can be kept."),
+    (3, " Nothing was imported; the 3 tracks that finished can be kept."),
+])
+def test_the_message_offers_only_what_finished(n, note):
+    from calavera.jobs import kept_note
+    assert kept_note(n) == note

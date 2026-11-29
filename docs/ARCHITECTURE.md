@@ -109,6 +109,20 @@ app/
    and nothing if the folder's files carry another barcode than the new ones
    (another edition under the same title). Planning makes the same check
    against Apple's barcode for the album, so such a job does not download.
+   Both write into a workspace, `<library>/.calavera-incoming/<token>/`:
+   the album (with its artist folder, if that is new) is built and checked
+   there, then renamed into place; merged tracks are hard-linked into the
+   album folder, which fails rather than replace a file. Afterwards the
+   workspace is cleaned up by `_Workspace.discard`, the module's only
+   deleting function: it works through folder handles inside the workspace,
+   never follows symlinks, removes only entries whose receipt (device,
+   inode, and for files size and modification time) it took when it created
+   them, and removes folders only with `rmdir`, so only when empty.
+   `tests/test_library_safety.py` checks these rules, and checks the source
+   for deleting or renaming calls anywhere else in `library.py`. A library
+   spread over several file systems (mergerfs, for one) may refuse the
+   rename or link out of the workspace; the import then falls back to a
+   hidden folder or file next to the album, which it never deletes.
 7. **Clean up.** Staging is deleted when everything was imported, kept
    otherwise.
 

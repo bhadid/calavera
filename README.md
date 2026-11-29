@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.8.9 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -204,8 +204,14 @@ Albums are stored as `<library>/<Artist>/<Album>/NN. Title.flac` plus
 - If the library folder is missing, empty or read-only (for example an
   unmounted network share), nothing is written, and the add buttons are
   disabled with the reason; downloads to your device still work.
-- The copy goes to a hidden temporary folder, every file is read back and
-  checksummed, and only then is the folder renamed into place.
+- The copy goes to a hidden folder at the library's root,
+  `.calavera-incoming`, where every file is read back and checksummed. Only
+  then is the album moved into place, in one step that never replaces
+  anything. If anything fails, the library is as it was: Calavera removes
+  what it put into that folder, and nothing else. It only ever deletes
+  files it created there itself, checked by their identity on disk, one at
+  a time and never a whole folder with its contents. The folder itself
+  exists only during an import.
 
 ### Media server scans
 

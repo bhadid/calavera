@@ -161,13 +161,13 @@ def test_merge_checksum_failure_adds_nothing_and_cleans_up(lib, album, partial, 
     assert tree(lib) == before
 
 
-def test_place_never_replaces_an_existing_file(tmp_path):
+def test_linking_never_replaces_an_existing_file(tmp_path):
     final = tmp_path / "track.flac"
     final.write_text("original")
-    tmp = tmp_path / ".tmp"
-    tmp.write_text("new")
-    assert library._place(tmp, final) is False
-    assert final.read_text() == "original" and not tmp.exists()
+    new = tmp_path / "new"
+    new.write_text("new")
+    assert library._link_new(new, final) is False
+    assert final.read_text() == "original"
 
 
 def test_merge_into_unmounted_library_fails(tmp_path, album):
