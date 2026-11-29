@@ -149,11 +149,12 @@ are on the same disk, both count against it, as the import copies before
 staging is emptied.
 
 **What stays in staging:** downloads for a device until they are fetched or
-expire (*Settings → Keep downloads for*), and the files of downloads that
-were not imported (failed, interrupted, or the album was already in the
-library) for *Keep N tracks* and *Add missing tracks*, until they expire
-(*Settings → Keep files not imported for*, a week by default). *Settings →
-About* shows how much that is and discards it at once.
+expire (*Settings → Storage → Not yet downloaded to a device*), and the
+files of downloads that were not imported (failed, interrupted, or the album
+was already in the library) for *Keep N tracks* and *Add missing tracks*,
+until they expire (*Settings → Storage → Failed or skipped downloads*, a
+week by default). *Settings → Storage* shows how much that is and discards
+it at once.
 
 ### The host clock
 
@@ -188,7 +189,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.9.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.1 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -218,7 +219,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.9.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.9.1:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -508,7 +509,7 @@ Do not copy the `wrapper-session` volume; sign in again on the new host.
 | Media server test fails with a certificate error | The media server's certificate is from a private CA; use its `http://` LAN or container address instead. |
 | Search fails, downloads work | Apple changed its web player; `app/backend/calavera/catalog.py` needs an update. |
 | A job fails with "N of M tracks downloaded" | The message gives amdl's reason; the job log has the rest. A refused `/key` means the session expired. |
-| *Not enough space in the staging folder* / *in the library* | The message gives the numbers. Discard kept files under *Settings → About*, free space on the disk, or set `STAGING_PATH` to a bigger disk; then *Retry*. |
+| *Not enough space in the staging folder* / *in the library* | The message gives the numbers. Discard kept files under *Settings → Storage*, free space on the disk, or set `STAGING_PATH` to a bigger disk; then *Retry*. |
 | *The staging folder is full* during a download | Something else filled the disk meanwhile. Tracks that finished are kept: free up space, then *Keep N tracks* or *Retry*. |
 | A folder `.calavera-incoming` at the library's root, or Settings mentions an interrupted import | Calavera stopped (crash, power loss) during an import. The library is as it was; what is in that folder is an unfinished copy. Calavera never deletes it by itself, since it can no longer prove it made it: remove it by hand. |
 | `lyrics http status=404` in the wrapper log | Harmless: Apple has no lyrics for that song, which is then saved without them. |

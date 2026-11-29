@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAccent } from "../lib/accent";
 import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
@@ -99,13 +100,10 @@ export function SettingsPage() {
       {error && <Notice tone="bad" role="alert">{error}</Notice>}
 
       {draft && saved ? (
-        <form id="settings-form" onSubmit={save}>
-          <div className="bento">
-            <section className="tile" style={span(2, 4, 3)} aria-labelledby="group-format">
-              <div className="tile-head" id="group-format">
-                <Icon name="wave" size={16} />
-                Format
-              </div>
+        <form id="settings-form" className="page-part" onSubmit={save}>
+          <h2 className="section-title">Files</h2>
+          <div className="bento bento-fit">
+            <section className="tile" style={span(2, 4, 6)} aria-label="Files">
               <div>
                 <div className="setting">
                   <div className="setting-text">
@@ -130,50 +128,13 @@ export function SettingsPage() {
                 </div>
                 <div className="setting">
                   <div className="setting-text">
-                    <strong id="after-download-label">Delete after download</strong>
-                    <span id="after-download-help">
-                      Files downloaded to a device are deleted from the server 10 minutes after they were downloaded completely.
-                    </span>
+                    <strong>Cover art size</strong>
+                    <span>Square, in pixels. Larger covers make larger files.</span>
                   </div>
                   <div className="setting-control">
-                    <Switch
-                      checked={draft.delete_after_download}
-                      onChange={(v) => set("delete_after_download", v)}
-                      labelledBy="after-download-label"
-                      describedBy="after-download-help"
-                    />
+                    <Segmented label="Cover art size" value={draft.cover_size} options={COVERS} onChange={(v) => set("cover_size", v)} />
                   </div>
                 </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Keep downloads for</strong>
-                    <span>Files not downloaded yet{draft.delete_after_download ? "" : ", or all of them,"} are deleted after this time.</span>
-                  </div>
-                  <div className="setting-control">
-                    <Segmented label="Keep downloads for" value={draft.keep_ready_hours} options={KEEP} onChange={(v) => set("keep_ready_hours", v)} />
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Keep files not imported for</strong>
-                    <span>
-                      Downloads that failed, were interrupted or found the album already in the library. Keep and Add missing
-                      tracks use these files until then.
-                    </span>
-                  </div>
-                  <div className="setting-control">
-                    <Segmented label="Keep files not imported for" value={draft.keep_files_days} options={KEEP_FILES} onChange={(v) => set("keep_files_days", v)} />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="tile" style={span(2, 4, 3)} aria-labelledby="group-metadata">
-              <div className="tile-head" id="group-metadata">
-                <Icon name="tag" size={16} />
-                Metadata
-              </div>
-              <div>
                 <div className="setting">
                   <div className="setting-text">
                     <strong id="lyrics-label">Embed lyrics</strong>
@@ -183,32 +144,23 @@ export function SettingsPage() {
                     <Switch checked={draft.lyrics} onChange={(v) => set("lyrics", v)} labelledBy="lyrics-label" describedBy="lyrics-help" />
                   </div>
                 </div>
+              </div>
+            </section>
+          </div>
+
+          <h2 className="section-title">Apple Music</h2>
+          <div className="bento bento-fit">
+            <section className="tile" style={span(2, 4, 6)} aria-label="Apple Music">
+              <div>
                 <div className="setting">
                   <div className="setting-text">
-                    <strong>Cover art size</strong>
-                    <span>Square, in pixels. Larger covers make larger files.</span>
+                    <strong>Account</strong>
+                    <span>{status ? (status.wrapper.ready ? `Signed in, store ${status.wrapper.regions.join(", ")}` : "Not signed in") : "…"}</span>
                   </div>
                   <div className="setting-control">
-                    <Segmented label="Cover art size" value={draft.cover_size} options={COVERS} onChange={(v) => set("cover_size", v)} />
-                  </div>
-                </div>
-                <div className="setting">
-                  <label className="setting-text" htmlFor="language">
-                    <strong>Metadata language</strong>
-                    <span>For example en-GB. Must be one your store supports. Empty uses the store's own language.</span>
-                  </label>
-                  <div className="setting-control">
-                    <input
-                      id="language"
-                      className="field-input"
-                      type="text"
-                      value={draft.language}
-                      onChange={(e) => set("language", e.target.value.trim())}
-                      placeholder="Default"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
+                    <Link className="btn btn-gray btn-small" to="/account">
+                      Open
+                    </Link>
                   </div>
                 </div>
                 <div className="setting">
@@ -231,7 +183,104 @@ export function SettingsPage() {
                     />
                   </div>
                 </div>
+                <div className="setting">
+                  <label className="setting-text" htmlFor="language">
+                    <strong>Metadata language</strong>
+                    <span>For example en-GB. Must be one your store supports. Empty uses the store's own language.</span>
+                  </label>
+                  <div className="setting-control">
+                    <input
+                      id="language"
+                      className="field-input"
+                      type="text"
+                      value={draft.language}
+                      onChange={(e) => set("language", e.target.value.trim())}
+                      placeholder="Default"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                  </div>
+                </div>
               </div>
+            </section>
+          </div>
+
+          <h2 className="section-title">Storage</h2>
+          <div className="bento bento-fit">
+            <section className="tile" style={span(2, 4, 6)} aria-label="Storage">
+              <div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong>Library</strong>
+                    <span>
+                      {status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}
+                      {status && status.library.leftovers > 0 &&
+                        ` · ${plural(status.library.leftovers, "interrupted import")} left in the folder .calavera-incoming at the library's root; it can be removed by hand.`}
+                    </span>
+                  </div>
+                </div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong>Staging</strong>
+                    <span>
+                      {status ? `${bytes(status.staging.free_bytes)} free` : "…"}
+                      {status && status.staging.kept_jobs > 0 &&
+                        ` · ${bytes(status.staging.kept_bytes)} kept by ${plural(status.staging.kept_jobs, "failed or skipped download")}`}
+                    </span>
+                  </div>
+                  {status && status.staging.kept_jobs > 0 && (
+                    <div className="setting-control">
+                      <DiscardKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />
+                    </div>
+                  )}
+                </div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong id="after-download-label">Delete after download</strong>
+                    <span id="after-download-help">
+                      Files downloaded to a device are deleted from the server 10 minutes after they were downloaded completely.
+                    </span>
+                  </div>
+                  <div className="setting-control">
+                    <Switch
+                      checked={draft.delete_after_download}
+                      onChange={(v) => set("delete_after_download", v)}
+                      labelledBy="after-download-label"
+                      describedBy="after-download-help"
+                    />
+                  </div>
+                </div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong>Not yet downloaded to a device</strong>
+                    <span>
+                      {draft.delete_after_download
+                        ? "Downloads for a device that nobody fetched are deleted after this time."
+                        : "Downloads for a device are deleted after this time, fetched or not."}
+                    </span>
+                  </div>
+                  <div className="setting-control">
+                    <Segmented label="Not yet downloaded to a device" value={draft.keep_ready_hours} options={KEEP} onChange={(v) => set("keep_ready_hours", v)} />
+                  </div>
+                </div>
+                <div className="setting">
+                  <div className="setting-text">
+                    <strong>Failed or skipped downloads</strong>
+                    <span>
+                      Files of downloads that failed, were interrupted or found the album already in the library. Keep and Add
+                      missing tracks use them until they are deleted.
+                    </span>
+                  </div>
+                  <div className="setting-control">
+                    <Segmented label="Failed or skipped downloads" value={draft.keep_files_days} options={KEEP_FILES} onChange={(v) => set("keep_files_days", v)} />
+                  </div>
+                </div>
+              </div>
+              <p className="help">
+                Albums are copied to Artist/Album. Existing folders are never overwritten, renamed or deleted; an album whose folder already
+                exists is skipped.
+              </p>
             </section>
           </div>
         </form>
@@ -241,16 +290,16 @@ export function SettingsPage() {
 
       <h2 className="section-title">Appearance</h2>
       {/* Kept in this browser, so outside the form above. */}
-      <div className="bento">
+      <div className="bento bento-fit">
         <section className="tile" style={span(2, 4, 6)} aria-label="Appearance">
           <div>
             <div className="setting">
               <div className="setting-text">
-                <strong>Appearance</strong>
+                <strong>Theme</strong>
                 <span>Automatic follows the device.</span>
               </div>
               <div className="setting-control">
-                <Segmented label="Appearance" value={theme} options={THEMES} onChange={setTheme} />
+                <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
               </div>
             </div>
             <div className="setting">
@@ -267,27 +316,14 @@ export function SettingsPage() {
       </div>
 
       <h2 className="section-title">Media server</h2>
-      <div className="bento">
+      <div className="bento bento-fit">
         <MediaServerTile />
       </div>
 
       <h2 className="section-title">About</h2>
-      <div className="bento">
-        <section className="tile" style={span(2, 4, 6)} aria-label="System">
+      <div className="bento bento-fit">
+        <section className="tile" style={span(2, 4, 6)} aria-label="About">
           <dl className="facts-list">
-            <dt>Library</dt>
-            <dd>
-              {status ? (status.library.ok ? `Available, ${bytes(status.library.free_bytes)} free` : status.library.problem) : "…"}
-              {status && status.library.leftovers > 0 &&
-                ` · ${plural(status.library.leftovers, "interrupted import")} left in the folder .calavera-incoming at the library's root; it can be removed by hand.`}
-            </dd>
-            <dt>Staging</dt>
-            <dd>
-              {status ? `${bytes(status.staging.free_bytes)} free` : "…"}
-              {status && status.staging.kept_jobs > 0 && <StagingKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />}
-            </dd>
-            <dt>Apple Music</dt>
-            <dd>{status ? (status.wrapper.ready ? `Signed in, store ${status.wrapper.regions.join(", ")}` : "Not signed in") : "…"}</dd>
             <dt>Version</dt>
             <dd>{status?.version ?? "…"}</dd>
             <dt>Source</dt>
@@ -298,10 +334,6 @@ export function SettingsPage() {
               · AGPL-3.0
             </dd>
           </dl>
-          <p className="help">
-            Albums are copied to Artist/Album. Existing folders are never overwritten, renamed or deleted; an album whose folder already
-            exists is skipped.
-          </p>
         </section>
       </div>
       {dirty && (
@@ -321,13 +353,8 @@ export function SettingsPage() {
   );
 }
 
-/**
- * The media server Calavera asks to scan the library after each import, so
- * that new albums show up at once. Set up in .env only: the UI has no login,
- * so it never shows or takes the password.
- */
-/** "· 1.2 GB kept by 3 jobs", and a way to discard them at once. */
-function StagingKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
+/** Discards the kept files of all failed or skipped downloads at once. */
+function DiscardKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
   const { notify, refreshStatus } = useStore();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -335,7 +362,7 @@ function StagingKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
     const ok = await confirm({
       title: "Discard kept files?",
       message:
-        `Deletes ${bytes(bytesKept)} of downloaded files kept by ${plural(jobs, "job")} that failed, were interrupted ` +
+        `Deletes ${bytes(bytesKept)} of files kept by ${plural(jobs, "download")} that failed, were interrupted ` +
         "or found the album already in the library. Downloads waiting for a device stay. Your library stays as it is.",
       action: "Discard",
       destructive: true,
@@ -352,15 +379,17 @@ function StagingKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
     }
   }
   return (
-    <>
-      {` · ${bytes(bytesKept)} kept by ${plural(jobs, "job")} `}
-      <button className="btn btn-plain btn-small" disabled={busy} onClick={discard}>
-        Discard kept files
-      </button>
-    </>
+    <button type="button" className="btn btn-danger btn-small" disabled={busy} onClick={discard}>
+      Discard
+    </button>
   );
 }
 
+/**
+ * The media server Calavera asks to scan the library after each import, so
+ * that new albums show up at once. Set up in .env only: the UI has no login,
+ * so it never shows or takes the password.
+ */
 function MediaServerTile() {
   const [server, setServer] = useState<MediaServer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -386,7 +415,7 @@ function MediaServerTile() {
     run(async () => {
       const r = await api.testMediaServer();
       return r.ok
-        ? { ok: true, text: `Connected to ${r.server}${r.version ? ` ${r.version}` : ""}. Calavera can start scans.` }
+        ? { ok: true, text: `Success. Connected to ${r.server}${r.version ? ` ${r.version}` : ""}.` }
         : { ok: false, text: r.message };
     });
   const scan = () =>
