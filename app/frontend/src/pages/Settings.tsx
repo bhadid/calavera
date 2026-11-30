@@ -137,8 +137,8 @@ export function SettingsPage() {
                   <div className="setting-text">
                     <strong id="flac-label">Convert to FLAC</strong>
                     <span id="flac-help">
-                      Each track is converted from Apple Lossless and checked to decode to identical audio; only then is the original
-                      deleted. Off keeps Apple Lossless (.m4a).
+                      Each track is converted from Apple Lossless and checked to be identical before the original is deleted. Off
+                      keeps Apple Lossless (.m4a).
                     </span>
                   </div>
                   <div className="setting-control">
@@ -147,6 +147,11 @@ export function SettingsPage() {
                 </div>
               </div>
             </section>
+          </div>
+
+          <h2 className="section-title">Store and language</h2>
+          <div className="bento bento-fit">
+            <StoreAndLanguage accountStore={status ? (status.wrapper.regions[0] ?? status.storefront) : ""} draft={draft} set={set} />
           </div>
 
           <h2 className="section-title">Storage</h2>
@@ -190,7 +195,7 @@ export function SettingsPage() {
                   <div className="setting-text">
                     <strong id="after-download-label">Delete after download</strong>
                     <span id="after-download-help">
-                      Files downloaded to a device are deleted from the server 10 minutes after they were downloaded completely.
+                      Deleted from the server 10 minutes after a device has downloaded them.
                     </span>
                   </div>
                   <div className="setting-control">
@@ -207,8 +212,8 @@ export function SettingsPage() {
                     <strong>Not yet downloaded to a device</strong>
                     <span>
                       {draft.delete_after_download
-                        ? "Downloads for a device that nobody fetched are deleted after this time."
-                        : "Downloads for a device are deleted after this time, fetched or not."}
+                        ? "Deleted after this time if no device downloads them."
+                        : "Deleted after this time, downloaded or not."}
                     </span>
                   </div>
                   <div className="setting-control">
@@ -219,8 +224,8 @@ export function SettingsPage() {
                   <div className="setting-text">
                     <strong>Failed or skipped downloads</strong>
                     <span>
-                      Files of downloads that failed, were interrupted or found the album already in the library. Keep and Add
-                      missing tracks use them until they are deleted.
+                      Files from downloads that failed or found the album already in the library. <em>Keep</em> and{" "}
+                      <em>Add missing tracks</em> need them.
                     </span>
                   </div>
                   <div className="setting-control">
@@ -229,8 +234,7 @@ export function SettingsPage() {
                 </div>
               </div>
               <p className="help">
-                Albums are copied to Artist/Album. Existing folders are never overwritten, renamed or deleted; an album whose folder already
-                exists is skipped.
+                Albums are copied to Artist/Album. Existing folders are never changed: an album whose folder exists is skipped.
               </p>
             </section>
           </div>
@@ -238,6 +242,11 @@ export function SettingsPage() {
       ) : (
         !error && <p className="empty">Loading…</p>
       )}
+
+      <h2 className="section-title">Media server</h2>
+      <div className="bento bento-fit">
+        <MediaServerTile scanAfterImport={draft?.scan_after_import} onScanAfterImport={(v) => set("scan_after_import", v)} />
+      </div>
 
       <h2 className="section-title">Appearance</h2>
       {/* Kept in this browser, so outside the form above. */}
@@ -274,20 +283,6 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
-
-      <h2 className="section-title">Media server</h2>
-      <div className="bento bento-fit">
-        <MediaServerTile scanAfterImport={draft?.scan_after_import} onScanAfterImport={(v) => set("scan_after_import", v)} />
-      </div>
-
-      {draft && saved && status && (
-        <>
-          <h2 className="section-title">Store and language</h2>
-          <div className="bento bento-fit">
-            <StoreAndLanguage accountStore={status.wrapper.regions[0] ?? status.storefront} draft={draft} set={set} />
-          </div>
-        </>
-      )}
 
       <h2 className="section-title">About</h2>
       <div className="bento bento-fit">
@@ -517,12 +512,15 @@ function StoreAndLanguage({
         <div className="setting">
           <label className="setting-text" htmlFor="storefront">
             <strong>Store for search</strong>
-            <span>Where search and album pages look. Automatic uses the store of the signed-in account (recommended): another store can list songs this account cannot download.</span>
+            <span>
+              Where search and album pages look. Leave this on Automatic, the store of your Apple account. Other stores can show
+              songs your account cannot download.
+            </span>
           </label>
           <div className="setting-control">
             <div className="select">
               <select id="storefront" className="field-input" value={draft.storefront} onChange={(e) => set("storefront", e.target.value)}>
-                <option value="">Automatic ({auto?.name ?? accountStore.toUpperCase()})</option>
+                <option value="">Automatic{auto ? ` (${auto.name})` : accountStore ? ` (${accountStore.toUpperCase()})` : ""}</option>
                 {extraStore && <option value={extraStore}>{extraStore.toUpperCase()}</option>}
                 {(stores ?? []).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -538,8 +536,8 @@ function StoreAndLanguage({
           <label className="setting-text" htmlFor="language">
             <strong>Metadata language</strong>
             <span>
-              The language of titles, genres and folder names in new downloads. Changing it can make an album that is already in the
-              library land in a second folder.
+              The language of titles, genres and folder names in new downloads. Changing it can put an album you already have into a
+              second folder.
             </span>
           </label>
           <div className="setting-control">

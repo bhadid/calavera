@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.9.4 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.5 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -165,14 +165,15 @@ the 6-digit code.
   only by that exact folder name (capitals aside), so an album you got
   elsewhere is found once its folder is renamed to match. Click the cover to
   see it large; right-click to save it as `Artist - Album.jpg`.
-- **Settings:** highest sample rate, cover size, lyrics, FLAC on/off; free
-  space on the library's and staging's disks, and how long downloaded files
-  are kept. Under *Appearance*, light, dark or automatic, the accent
-  colour (monochrome or one of eight colours), and whether the background
-  moves. These choices are kept in your browser, not on the server. Under
+- **Settings:** highest sample rate, cover size, lyrics, FLAC on/off. Under
   *Store and language*, the store search looks in and the metadata
   language, chosen from what Apple offers. The language sets titles,
-  genres and folder names of new downloads, so change it with care.
+  genres and folder names of new downloads, so change it with care. Then
+  free space on the library's and staging's disks and how long downloaded
+  files are kept, and the media server. Under *Appearance*, light, dark or
+  automatic, the accent colour (monochrome or one of eight colours), and
+  whether the background moves. These choices are kept in your browser,
+  not on the server.
 - **Account:** the Apple sign-in.
 
 Job outcomes:
