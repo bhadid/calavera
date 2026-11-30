@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useAccent } from "../lib/accent";
+import { useMovingBackdrop } from "../lib/backdrop";
 import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
 import { atTime, bytes, plural } from "../lib/format";
 import { useSettingsDraft } from "../lib/hooks/settings";
 import { useStore } from "../lib/store";
 import { useTheme, type Theme } from "../lib/theme";
-import type { MediaServer, Settings } from "../lib/types";
+import type { MediaServer, Settings, Storefront } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
 import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
@@ -90,6 +91,7 @@ export function SettingsPage() {
   const { saved, draft, set, dirty, undo, save, saving, error } = useSettingsDraft();
   const [accent, setAccent] = useAccent();
   const [theme, setTheme] = useTheme();
+  const [movingBackdrop, setMovingBackdrop] = useMovingBackdrop();
 
   return (
     <div className="page">
@@ -260,14 +262,35 @@ export function SettingsPage() {
                 <AccentSwatches choice={accent} onChange={setAccent} />
               </div>
             </div>
+            <div className="setting">
+              <div className="setting-text">
+                <strong id="backdrop-label">Animated background</strong>
+                <span id="backdrop-help">
+                  Off keeps the skulls still, which saves bandwidth over a remote desktop. Kept in this browser; reduced motion on the
+                  device always stops them.
+                </span>
+              </div>
+              <div className="setting-control">
+                <Switch checked={movingBackdrop} onChange={setMovingBackdrop} labelledBy="backdrop-label" describedBy="backdrop-help" />
+              </div>
+            </div>
           </div>
         </section>
       </div>
 
       <h2 className="section-title">Media server</h2>
       <div className="bento bento-fit">
-        <MediaServerTile />
+        <MediaServerTile scanAfterImport={draft?.scan_after_import} onScanAfterImport={(v) => set("scan_after_import", v)} />
       </div>
+
+      {draft && saved && status && (
+        <>
+          <h2 className="section-title">Store and language</h2>
+          <div className="bento bento-fit">
+            <StoreAndLanguage accountStore={status.wrapper.regions[0] ?? status.storefront} draft={draft} set={set} />
+          </div>
+        </>
+      )}
 
       <h2 className="section-title">About</h2>
       <div className="bento bento-fit">
@@ -358,7 +381,14 @@ function DiscardKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
  * that new albums show up at once. Set up in .env only: the UI has no login,
  * so it never shows or takes the password.
  */
-function MediaServerTile() {
+function MediaServerTile({
+  scanAfterImport,
+  onScanAfterImport,
+}: {
+  /** Undefined while the settings load. */
+  scanAfterImport: boolean | undefined;
+  onScanAfterImport: (value: boolean) => void;
+}) {
   const [server, setServer] = useState<MediaServer | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -402,7 +432,18 @@ function MediaServerTile() {
         <div>
           <div className="setting">
             <div className="setting-text">
-              <strong>Scan after each import</strong>
+              <strong id="scan-label">Scan after each import</strong>
+              <span id="scan-help">Asks the media server to scan the library, so that new albums show up at once.</span>
+            </div>
+            {scanAfterImport !== undefined && (
+              <div className="setting-control">
+                <Switch checked={scanAfterImport} onChange={onScanAfterImport} labelledBy="scan-label" describedBy="scan-help" />
+              </div>
+            )}
+          </div>
+          <div className="setting">
+            <div className="setting-text">
+              <strong>Server</strong>
               <span className="path">
                 {server.user} at {server.url}
               </span>
@@ -435,6 +476,96 @@ function MediaServerTile() {
           in <code>.env</code> (the user must be an admin) and run <code>docker compose up -d</code>.
         </p>
       )}
+    </section>
+  );
+}
+
+/**
+ * The store search looks in and the language of the catalogue's titles, as
+ * drop-downs of what Apple offers: nothing can be mistyped, and Automatic
+ * (empty) is always the first choice. Saved with the other settings.
+ */
+function StoreAndLanguage({
+  accountStore,
+  draft,
+  set,
+}: {
+  accountStore: string;
+  draft: Settings;
+  set: ReturnType<typeof useSettingsDraft>["set"];
+}) {
+  const [stores, setStores] = useState<Storefront[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    api
+      .storefronts()
+      .then((r) => setStores(r.storefronts))
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : "Apple's list of stores could not be loaded."));
+  }, []);
+
+  const byId = new Map((stores ?? []).map((s) => [s.id, s]));
+  const auto = byId.get(accountStore);
+  const store = byId.get(draft.storefront || accountStore);
+  // A saved value Apple does not list (or a list that did not load) stays a choice.
+  const storeIds = (stores ?? []).map((s) => s.id);
+  const extraStore = draft.storefront && !storeIds.includes(draft.storefront) ? draft.storefront : "";
+  const languages = store?.languages ?? [];
+  const extraLanguage = draft.language && !languages.includes(draft.language) ? draft.language : "";
+  const notOffered = Boolean(stores && store && extraLanguage);
+
+  return (
+    <section className="tile" style={span(2, 4, 6)} aria-label="Store and language">
+      {loadError && <p className="help bad">{loadError} The current choices are kept.</p>}
+      <div>
+        <div className="setting">
+          <label className="setting-text" htmlFor="storefront">
+            <strong>Store for search</strong>
+            <span>Where search and album pages look. Automatic uses the store of the signed-in account (recommended): another store can list songs this account cannot download.</span>
+          </label>
+          <div className="setting-control">
+            <div className="select">
+              <select id="storefront" className="field-input" value={draft.storefront} onChange={(e) => set("storefront", e.target.value)}>
+                <option value="">Automatic ({auto?.name ?? accountStore.toUpperCase()})</option>
+                {extraStore && <option value={extraStore}>{extraStore.toUpperCase()}</option>}
+                {(stores ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" size={14} weight={2.4} />
+            </div>
+          </div>
+        </div>
+        <div className="setting">
+          <label className="setting-text" htmlFor="language">
+            <strong>Metadata language</strong>
+            <span>
+              The language of titles, genres and folder names in new downloads. Changing it can make an album that is already in the
+              library land in a second folder.
+            </span>
+          </label>
+          <div className="setting-control">
+            <div className="select">
+              <select id="language" className="field-input" value={draft.language} onChange={(e) => set("language", e.target.value)}>
+                <option value="">Automatic{store ? ` (${store.default_language})` : ""}</option>
+                {extraLanguage && <option value={extraLanguage}>{extraLanguage}</option>}
+                {languages.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" size={14} weight={2.4} />
+            </div>
+          </div>
+        </div>
+        {notOffered && store && (
+          <p className="help warn">
+            The {store.name} store does not offer {extraLanguage}; Apple answers in {store.default_language} instead.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

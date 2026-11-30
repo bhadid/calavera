@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.9.2 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.3 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -167,12 +167,13 @@ the 6-digit code.
   see it large; right-click to save it as `Artist - Album.jpg`.
 - **Settings:** highest sample rate, cover size, lyrics, FLAC on/off; free
   space on the library's and staging's disks, and how long downloaded files
-  are kept. Under *Appearance*, light, dark or automatic,
-  and the accent colour: monochrome or one of eight colours. These choices
-  are kept in your browser, not on the server.
-- **Account:** the Apple sign-in, and the store search looks in and the
-  metadata language, chosen from what Apple offers. The language sets
-  titles, genres and folder names of new downloads, so change it with care.
+  are kept. Under *Appearance*, light, dark or automatic, the accent
+  colour (monochrome or one of eight colours), and whether the background
+  moves. These choices are kept in your browser, not on the server. Under
+  *Store and language*, the store search looks in and the metadata
+  language, chosen from what Apple offers. The language sets titles,
+  genres and folder names of new downloads, so change it with care.
+- **Account:** the Apple sign-in.
 
 Job outcomes:
 
@@ -234,6 +235,9 @@ connection*.
   authentication sends a salted hash. That hash still lets anyone who can
   read the traffic use the account, so use `https://` across an untrusted
   network.
+- The *Scan after each import* switch under *Settings → Media server*
+  turns the automatic scans off and on; *Scan now* still works when it is
+  off.
 - Albums imported while a scan runs are covered by one more scan after it.
   The job's log says when the scan was asked for and when it finished; a
   media server that cannot be reached never fails a job.

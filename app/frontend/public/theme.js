@@ -1,5 +1,5 @@
-// Apply a saved theme and accent colour before first paint to avoid a flash
-// of the wrong one.
+// Apply a saved theme, accent colour and still background before first paint
+// to avoid a flash of the wrong one.
 try {
   var saved = localStorage.getItem("calavera-theme");
   if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
@@ -17,4 +17,10 @@ try {
   }
 } catch (e) {
   // Storage unavailable or damaged: use the default accent.
+}
+try {
+  // Set by src/lib/backdrop.ts.
+  if (localStorage.getItem("calavera-backdrop") === "still") document.documentElement.dataset.backdrop = "still";
+} catch (e) {
+  // Storage unavailable: the background moves.
 }
