@@ -7,6 +7,6 @@
 # including sub-dependencies, to versions that fit together.
 fastapi==0.165.0
 uvicorn==0.54.0
-httpx==0.28.1
-PyYAML==6.0.3
+httpx==0.29.0
+PyYAML==6.0.4
 mutagen==1.48.1
