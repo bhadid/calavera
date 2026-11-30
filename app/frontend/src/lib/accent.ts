@@ -3,17 +3,22 @@ import { accentTokens, DEFAULT_ACCENT, type AccentChoice } from "./accentColour"
 import { logoSvg } from "../components/DotsLogo";
 
 // The accent choice is kept per browser, like the theme. The calculated
-// shades are stored with it so that public/theme.js can apply them before
+// shades are stored with it so that head/theme.js can apply them before
 // first paint without repeating the colour maths. Monochrome is the default:
 // nothing is stored for it, and its shades are in styles.css.
 const KEY = "calavera-accent";
 
-/** The browser-tab icon: public/favicon.svg for the default, else the logo in the chosen shades. */
+// The default icon's address as index.html gives it (hashed at build time),
+// noted before the first change.
+let defaultIcon: string | null = null;
+
+/** The browser-tab icon: head/favicon.svg for the default, else the logo in the chosen shades. */
 function paintFavicon(choice: AccentChoice) {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) return;
+  defaultIcon ??= link.getAttribute("href");
   if (choice.mono) {
-    link.href = "/favicon.svg";
+    if (defaultIcon) link.href = defaultIcon;
     return;
   }
   const tokens = accentTokens(choice);

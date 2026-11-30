@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>Calavera</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="./head/favicon.svg" />
     <!-- iOS home screen: a transparent PNG; iOS adds the tile (scripts/favicon.mjs). -->
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="./head/apple-touch-icon.png" />
     <!-- Applies a saved theme before first paint. A file, not inline, so the
-         Content-Security-Policy can forbid inline scripts. -->
-    <script src="/theme.js"></script>
+         Content-Security-Policy can forbid inline scripts; given a hashed name
+         at build time (vite.config.ts). -->
+    <script src="./head/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -61,8 +61,8 @@ for (const [name, value] of Object.entries(drawing)) {
   if (defaults[name] !== value) fail(`default ${name} is ${defaults[name]}, the drawing has ${value}`);
 }
 // The favicon is the logo in the default shades.
-const icon = readFileSync(new URL("../app/frontend/public/favicon.svg", import.meta.url), "utf8");
-if (icon !== favicon()) fail("public/favicon.svg is out of date: run node scripts/favicon.mjs");
+const icon = readFileSync(new URL("../app/frontend/head/favicon.svg", import.meta.url), "utf8");
+if (icon !== favicon()) fail("head/favicon.svg is out of date: run node scripts/favicon.mjs");
 
 console.log("default", defaults);
 console.log(failed ? "FAILED" : "ALL PASS");

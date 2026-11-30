@@ -137,6 +137,17 @@ def reaches_end(range_header: str | None, size: int) -> bool:
     return False
 
 
+class HashedAssets(StaticFiles):
+    """The built frontend's /assets: every name there changes with its content
+    (vite.config.ts), so a browser may keep a file for good."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def create_app(config: Config | None = None) -> FastAPI:
     config = config or load_config()
     db = Database(config.db_path)
@@ -687,15 +698,17 @@ def create_app(config: Config | None = None) -> FastAPI:
         raise HTTPException(404, "No such API endpoint.")
 
     if config.static_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=config.static_dir / "assets"), name="assets")
+        app.mount("/assets", HashedAssets(directory=config.static_dir / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         async def _frontend(path: str):
             # Single-page app: real files are served as-is, every other path
-            # gets index.html and is routed in the browser.
+            # gets index.html and is routed in the browser. Outside /assets
+            # names do not change with the content, so the browser must ask
+            # each time whether there is a new version.
             candidate = (config.static_dir / path).resolve()
             if path and candidate.is_file() and config.static_dir.resolve() in candidate.parents:
-                return FileResponse(candidate)
+                return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
             return FileResponse(config.static_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
