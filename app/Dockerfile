@@ -19,7 +19,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- amdl: official release binary, checksum-verified -------------------------
-FROM debian:13.7-slim AS amdl
+FROM debian:13.8-slim AS amdl
 # The pinned amdl release and the SHA-256 of its amdl_linux_amd64. Updating
 # them: see README, "Updating the pinned components"
 # (.github/scripts/check-upstream.sh reads these two lines).
