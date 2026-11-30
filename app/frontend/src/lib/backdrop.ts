@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 // Whether the background skulls drift, kept per browser like the theme: a
 // browser seen over a remote desktop can stop them without stopping them
 // everywhere. Moving is the default: nothing is stored for it.
-// public/theme.js applies a stored choice before first paint.
+// head/theme.js applies a stored choice before first paint.
 const KEY = "calavera-backdrop";
 
 function read(): boolean {

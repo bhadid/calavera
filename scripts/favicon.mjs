@@ -1,8 +1,8 @@
 // Writes the browser-tab and home-screen icons from the halftone logo
 // (app/frontend/src/components/DotsLogo.tsx) in the default shades:
 //
-//   app/frontend/public/favicon.svg           light and dark set, no tile
-//   app/frontend/public/apple-touch-icon.svg  dark set on a transparent
+//   app/frontend/head/favicon.svg           light and dark set, no tile
+//   app/frontend/head/apple-touch-icon.svg  dark set on a transparent
 //                                             background, for the PNG below
 //
 // Run after changing the drawing or its shades; check-accent.mjs fails if
@@ -59,7 +59,7 @@ export function homeScreenIcon() {
 }
 
 if (process.argv[1]?.endsWith("favicon.mjs")) {
-  writeFileSync(new URL("../app/frontend/public/favicon.svg", import.meta.url), favicon());
-  writeFileSync(new URL("../app/frontend/public/apple-touch-icon.svg", import.meta.url), homeScreenIcon());
+  writeFileSync(new URL("../app/frontend/head/favicon.svg", import.meta.url), favicon());
+  writeFileSync(new URL("../app/frontend/head/apple-touch-icon.svg", import.meta.url), homeScreenIcon());
   console.log("wrote favicon.svg and apple-touch-icon.svg; now make apple-touch-icon.png (see the comment at the top)");
 }
