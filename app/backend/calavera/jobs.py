@@ -5,9 +5,9 @@ One job runs at a time:
     plan  ->  download (amdl)  ->  verify  ->  convert to FLAC  ->  import
 
 Each stage is a method on `JobManager`; to add a stage, add a method and call
-it from `_run`. After an import, the media server (if one is set up) is asked
-to scan the library; that runs on its own and never holds up the queue or
-fails a job (see media.py).
+it from `_run`. After an import, the media server (if one is set up and
+`scan_after_import` is on) is asked to scan the library; that runs on its
+own and never holds up the queue or fails a job (see media.py).
 
 Job statuses
     queued       waiting for its turn
@@ -568,7 +568,8 @@ class JobManager:
         merge = bool(options.get("merge"))
         results = await self._import(job_id, albums, quality, merge, plan)
         statuses = {r["status"] for r in results}
-        if "imported" in statuses and self._media:
+        # Read now, not at the job's start: the switch may have changed meanwhile.
+        if "imported" in statuses and self._media and self._get_settings().scan_after_import:
             self._media.request_scan(lambda line: self._log_if_kept(job_id, line))
         if "failed" in statuses:
             failed = next(r for r in results if r["status"] == "failed")

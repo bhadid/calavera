@@ -215,6 +215,11 @@ a {
   will-change: transform;
   animation: backdrop-fall linear infinite;
 }
+/* Still, as chosen under Settings → Appearance (src/lib/backdrop.ts). */
+[data-backdrop="still"] .backdrop > div {
+  animation: none;
+  will-change: auto;
+}
 @keyframes backdrop-fall {
   to {
     transform: translate3d(0, var(--tile), 0);

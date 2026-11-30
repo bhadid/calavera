@@ -4,8 +4,9 @@ import { logoTileSvg, type Colours } from "./DotsLogo";
 // The window's background: three layers of small skulls from the logo,
 // drifting down at their own speed so the near ones (big, quick) pass the far
 // ones (small, faint, slow). Each layer is one repeating image, moved by a
-// CSS transform, so it costs no JavaScript while it runs; with reduced motion
-// the layers stand still (styles.css).
+// CSS transform, so it costs no JavaScript while it runs; with reduced motion,
+// or the background set to still under Settings → Appearance, the layers
+// stand still (styles.css).
 //
 // So the repeat does not show, each image is large, its skulls are scattered
 // at random (anew on every visit) with room between them, and the three

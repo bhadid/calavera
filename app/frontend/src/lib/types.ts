@@ -139,6 +139,8 @@ export interface Settings {
   /** Hours a download for the device waits before its files are deleted otherwise. */
   keep_ready_hours: number;
   keep_files_days: number;
+  /** Ask the media server set up in .env to scan the library after each import. */
+  scan_after_import: boolean;
 }
 
 export interface Album {
