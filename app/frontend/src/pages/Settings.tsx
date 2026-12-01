@@ -472,6 +472,9 @@ function MediaServerTile({
   );
 }
 
+/** The "English" language choice, resolved per store; see settings.py. */
+const ENGLISH = "en";
+
 /**
  * The store search looks in and the language of the catalogue's titles, as
  * drop-downs of what Apple offers: nothing can be mistyped, and Automatic
@@ -501,9 +504,14 @@ function StoreAndLanguage({
   // A saved value Apple does not list (or a list that did not load) stays a choice.
   const storeIds = (stores ?? []).map((s) => s.id);
   const extraStore = draft.storefront && !storeIds.includes(draft.storefront) ? draft.storefront : "";
-  const languages = store?.languages ?? [];
-  const extraLanguage = draft.language && !languages.includes(draft.language) ? draft.language : "";
-  const notOffered = Boolean(stores && store && extraLanguage);
+  const offered = store?.languages ?? [];
+  // "English" is the store's own English (en-GB in most stores, en-US in the
+  // US and Japan); the backend resolves it the same way.
+  const english = offered.find((tag) => tag.split("-")[0] === ENGLISH);
+  const languages = offered.filter((tag) => tag !== english);
+  const extraLanguage = draft.language && draft.language !== ENGLISH && !languages.includes(draft.language) ? draft.language : "";
+  const notOffered = Boolean(stores && store && (draft.language === ENGLISH ? !english : extraLanguage && !offered.includes(extraLanguage)));
+  const asked = draft.language === ENGLISH ? "English" : extraLanguage;
 
   return (
     <section className="tile" style={span(2, 4, 6)} aria-label="Store and language">
@@ -536,14 +544,15 @@ function StoreAndLanguage({
           <label className="setting-text" htmlFor="language">
             <strong>Metadata language</strong>
             <span>
-              The language of titles, genres and folder names in new downloads. Changing it can put an album you already have into a
-              second folder.
+              Titles, genres and folder names of new downloads; English is a common choice for genres. Albums you have keep their
+              language, so downloading one again can add a second folder.
             </span>
           </label>
           <div className="setting-control">
             <div className="select">
               <select id="language" className="field-input" value={draft.language} onChange={(e) => set("language", e.target.value)}>
                 <option value="">Automatic{store ? ` (${store.default_language})` : ""}</option>
+                <option value={ENGLISH}>English{english ? ` (${english})` : ""}</option>
                 {extraLanguage && <option value={extraLanguage}>{extraLanguage}</option>}
                 {languages.map((tag) => (
                   <option key={tag} value={tag}>
@@ -557,7 +566,7 @@ function StoreAndLanguage({
         </div>
         {notOffered && store && (
           <p className="help warn">
-            The {store.name} store does not offer {extraLanguage}; Apple answers in {store.default_language} instead.
+            The {store.name} store does not offer {asked}; Apple answers in {store.default_language} instead.
           </p>
         )}
       </div>
