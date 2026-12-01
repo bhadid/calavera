@@ -59,7 +59,7 @@ from .config import Config
 from .db import Database
 from .media import MediaServer
 from .plan import Plan, make_plan
-from .settings import Settings
+from .settings import ENGLISH, Settings
 from .wrapper import WrapperClient
 
 ACTIVE = ("queued", "running")
@@ -743,6 +743,8 @@ class JobManager:
             # fetch exactly the chosen tracks into the album's folder.
             links = [f"https://music.apple.com/{job['storefront']}/song/{t['id']}" for t in plan.wanted]
         expected = len(plan.wanted) if plan else 0
+        if settings.language == ENGLISH:
+            settings = settings.model_copy(update={"language": await self._catalog.english(job["storefront"])})
         config = amdl.build_config(settings, self._config.wrapper_url, job["storefront"], music_dir)
         self._runner = amdl.Runner(self._config.amdl_bin)
 

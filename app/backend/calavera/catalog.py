@@ -14,11 +14,17 @@ import time
 
 import httpx
 
+from .settings import ENGLISH
+
 _WEB = "https://music.apple.com"
 _ROOT = "https://amp-api.music.apple.com/v1"
 _API = f"{_ROOT}/catalog"
 _BUNDLE_RE = re.compile(r"/assets/index~[^\"'/]+\.js")
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+")
+# The English most stores offer (167 of 172 in 2026), used when the list of
+# stores cannot be loaded.
+_ENGLISH_FALLBACK = "en-GB"
+_ENGLISH_KEPT = 24 * 60 * 60
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 
@@ -191,6 +197,8 @@ class Catalog:
         self._token_expires = 0.0
         self._streams: dict[tuple[str, str], tuple[str, bool]] = {}
         self._paused_until = 0.0
+        self._english: dict[str, str] = {}
+        self._english_until = 0.0
 
     async def close(self) -> None:
         await self._http.aclose()
@@ -225,7 +233,26 @@ class Catalog:
             wanted = _PAUSE[0]
         self._paused_until = time.monotonic() + min(max(wanted, _PAUSE[0]), _PAUSE[1])
 
+    async def english(self, storefront: str) -> str:
+        """The English a store offers: its default if that is English, else
+        the first English it lists ("en-GB" in Germany, "en-US" in Japan).
+        Apple ignores an English the store does not offer, and a bare "en"
+        in most stores."""
+        if time.monotonic() > self._english_until:
+            try:
+                stores = await self.storefronts()
+            except CatalogError:
+                stores = None
+            if stores:
+                self._english = {
+                    s["id"]: next((t for t in s["languages"] if t.split("-")[0] == ENGLISH), _ENGLISH_FALLBACK) for s in stores
+                }
+                self._english_until = time.monotonic() + _ENGLISH_KEPT
+        return self._english.get(storefront, _ENGLISH_FALLBACK)
+
     async def _get(self, path: str, params: dict, root: str = _API) -> dict:
+        if params.get("l") == ENGLISH:  # the path starts with the store
+            params = {**params, "l": await self.english(path.split("/")[0])}
         # After Apple asked for a pause nothing is sent until it is over, so
         # that impatient clicking cannot turn a pause into a block.
         wait = self._paused_until - time.monotonic()
