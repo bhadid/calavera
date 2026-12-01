@@ -22,6 +22,6 @@ def test_invalid_values_are_rejected(field, value):
         Settings(**{field: value})
 
 
-@pytest.mark.parametrize("language", ["", "en", "en-GB", "de-DE", "zh-Hans-CN", "ja"])
+@pytest.mark.parametrize("language", ["", "en-GB", "de-DE", "zh-Hans-CN", "ja"])
 def test_language_tags(language):
     assert Settings(language=language).language == language

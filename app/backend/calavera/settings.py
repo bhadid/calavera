@@ -10,10 +10,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-# The "English" choice. Apple ignores a bare "en" in most stores, so it is
-# resolved to the store's own English (en-GB, en-US, ...) before each request.
-ENGLISH = "en"
-
 
 class Settings(BaseModel):
     model_config = {"extra": "ignore"}
@@ -24,7 +20,6 @@ class Settings(BaseModel):
     # Highest sample rate to download (Hz). The best version at or below it is used.
     max_sample_rate: Literal[44100, 48000, 96000, 192000] = 96000
     # Metadata language, e.g. "en-GB". Empty: the store's default language.
-    # ENGLISH: whichever English the store offers (see Catalog.english).
     language: str = Field(default="", max_length=16, pattern=r"^([a-z]{2,3}(-[A-Za-z]{2,4}){0,2})?$")
     # Store used for search. Empty: the store of the signed-in account.
     storefront: str = Field(default="", max_length=2, pattern=r"^([a-z]{2})?$")

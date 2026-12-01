@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from calavera import catalog as catalog_module
-from calavera.catalog import Catalog, CatalogError, NotInCatalog, _album, _artists, _song
+from calavera.catalog import Catalog, CatalogError, _album, _artists, _song
 
 
 def related(*artists):
@@ -357,40 +357,3 @@ def test_stores_come_by_name_with_their_default_language_first_page_by_page():
     assert [s["name"] for s in result] == ["Austria", "Germany", "United States"]
     assert result[1] == {"id": "de", "name": "Germany", "default_language": "de-DE", "languages": ["de-DE", "en-GB"]}
     assert asked[0].startswith("https://amp-api.music.apple.com/v1/storefronts?") and "offset=2" in asked[1]
-
-
-def _stores_and_albums(asked: list):
-    stores = [
-        {"id": "de", "attributes": {"name": "Germany", "defaultLanguageTag": "de-DE", "supportedLanguageTags": ["de-DE", "en-GB"]}},
-        {"id": "jp", "attributes": {"name": "Japan", "defaultLanguageTag": "ja", "supportedLanguageTags": ["ja", "en-US"]}},
-        {"id": "au", "attributes": {"name": "Australia", "defaultLanguageTag": "en-AU", "supportedLanguageTags": ["en-AU", "en-GB"]}},
-        {"id": "xx", "attributes": {"name": "Nowhere", "defaultLanguageTag": "fr-FR", "supportedLanguageTags": ["fr-FR"]}},
-    ]
-
-    def handler(request):
-        if request.url.path == "/v1/storefronts":
-            return httpx.Response(200, json={"data": stores})
-        asked.append((request.url.path, request.url.params.get("l")))
-        return httpx.Response(404)
-
-    return handler
-
-
-def test_english_is_the_english_each_store_offers():
-    catalog = catalog_answering(_stores_and_albums([]))
-    answers = [asyncio.run(catalog.english(s)) for s in ("de", "jp", "au", "xx", "unknown")]
-    assert answers == ["en-GB", "en-US", "en-AU", "en-GB", "en-GB"]
-
-
-def test_english_is_resolved_before_apple_is_asked_and_other_languages_are_not():
-    asked: list = []
-    catalog = catalog_answering(_stores_and_albums(asked))
-    for store, language in (("jp", "en"), ("de", "en"), ("de", "de-DE"), ("de", "")):
-        with pytest.raises(NotInCatalog):
-            asyncio.run(catalog.album(store, "1", language))
-    assert [l for _, l in asked] == ["en-US", "en-GB", "de-DE", None]
-
-
-def test_english_falls_back_to_british_when_the_stores_cannot_be_loaded():
-    catalog = catalog_answering(lambda request: httpx.Response(500))
-    assert asyncio.run(catalog.english("jp")) == "en-GB"
