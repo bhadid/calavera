@@ -1,7 +1,7 @@
 # Direct runtime dependencies. Edit this file, then regenerate the lock:
 #
 #   docker run --rm -v "$PWD":/w -w /w python:3.12-slim-bookworm sh -c \
-#     'pip install -q pip-tools && pip-compile -q --strip-extras requirements.in && pip-compile -q --strip-extras requirements-dev.in'
+#     'pip install -q pip-tools && pip-compile -q --strip-extras --generate-hashes requirements.in && pip-compile -q --strip-extras --generate-hashes requirements-dev.in'
 #
 # requirements.txt is generated from this file and pins every package,
 # including sub-dependencies, to versions that fit together.

@@ -10,11 +10,11 @@
 # Builds with this directory as its only context, also straight from git:
 #   docker build https://github.com/bhadid/calavera.git#<tag>:app
 
-ARG PYTHON_VERSION=3.12
-ARG NODE_VERSION=22
+# Base images are pinned by digest as well as tag, so a build gets exactly
+# the image that was tested; Dependabot proposes updates to both.
 
 # --- frontend: build the single-page app -------------------------------------
-FROM node:${NODE_VERSION}-alpine AS frontend
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS frontend
 WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -22,7 +22,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- amdl: official release binary, checksum-verified -------------------------
-FROM debian:13.8-slim AS amdl
+FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS amdl
 # The pinned amdl release and the SHA-256 of its amdl_linux_amd64. Updating
 # them: see README, "Updating the pinned components"
 # (.github/scripts/check-upstream.sh reads these two lines).
@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && chmod 755 /amdl
 
 # --- base: Python, tools and the core package (calavera) ---------------------
-FROM python:${PYTHON_VERSION}-slim-bookworm AS base
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 HOME=/tmp
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
@@ -44,13 +44,13 @@ COPY --from=mwader/static-ffmpeg@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d921
 COPY --from=amdl /amdl /usr/local/bin/amdl
 WORKDIR /app
 COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt
+RUN pip install --require-hashes -r requirements.txt
 COPY backend/calavera ./calavera
 
 # --- tests: run the backend test suite at build time ---------------------------
 FROM base AS test-base
 COPY backend/requirements-dev.txt ./
-RUN pip install -r requirements-dev.txt
+RUN pip install --require-hashes -r requirements-dev.txt
 COPY backend/tests ./tests
 
 # The core alone: proves it runs without calavera_library, which is not
