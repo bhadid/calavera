@@ -28,14 +28,13 @@ from __future__ import annotations
 import errno
 import hashlib
 import os
-import re
 import stat
-import unicodedata
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import audio
+from calavera import audio
+from calavera.naming import folder_name, norm as _norm, stem_key, track_key  # noqa: F401 (part of this module's interface)
 
 TMP_PREFIX = ".calavera-importing-"
 # The folder at the library's root where imports do their writing (see _Workspace).
@@ -43,8 +42,6 @@ WORKSPACE = ".calavera-incoming"
 # Anything a music library may hold; used to recognise tracks that are
 # already present, whatever their format.
 AUDIO_EXTS = (".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav", ".aac", ".aiff", ".wv", ".ape")
-# Characters the downloader replaces with "_" when it builds folder names.
-_FORBIDDEN = re.compile(r'[\\/<>:"|?*]')
 
 
 @dataclass(frozen=True)
@@ -54,15 +51,6 @@ class ImportResult:
     path: str = ""   # album folder inside the library, relative to its root
     added: int = 0   # tracks copied by this import
     skipped: int = 0  # tracks left out because the library already had them
-
-
-def folder_name(name: str) -> str:
-    """The folder name the downloader derives from an artist or album name."""
-    return _FORBIDDEN.sub("_", name).strip()
-
-
-def _norm(name: str) -> str:
-    return unicodedata.normalize("NFC", name).strip().casefold()
 
 
 def find_entry(parent: Path, name: str) -> str | None:
@@ -96,17 +84,6 @@ def album_path(library: Path, artist: str, album: str) -> str:
         return found
     artist_entry = find_entry(library, folder_name(artist)) or folder_name(artist)
     return f"{artist_entry}/{folder_name(album)}"
-
-
-def stem_key(stem: str) -> str:
-    """How a track is recognised: its file name without the extension,
-    compared case-insensitively."""
-    return _norm(stem)
-
-
-def track_key(file_name: str) -> str:
-    """The key of an audio file name, e.g. "01. One.flac"."""
-    return stem_key(os.path.splitext(file_name)[0])
 
 
 def track_keys(folder: Path) -> set[str]:

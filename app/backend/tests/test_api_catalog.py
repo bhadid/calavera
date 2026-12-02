@@ -6,6 +6,8 @@ from calavera import api
 from calavera.catalog import Catalog, CatalogError
 from calavera.config import Config
 
+import editions
+
 
 @pytest.fixture
 def apple(monkeypatch):
@@ -49,11 +51,11 @@ def client(tmp_path):
     for name in ("data", "staging", "library/Someone"):
         (tmp_path / name).mkdir(parents=True)
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    client = TestClient(api.create_app(config), base_url="http://localhost")
+    client = TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
     assert client.put("/api/settings", json={"storefront": "de"}).status_code == 200
     return client, tmp_path / "library"
 
@@ -67,6 +69,7 @@ def test_an_artist_page_is_asked_of_apple_once_and_again_when_fresh(apple, clien
     assert apple["asked"] == 2
 
 
+@pytest.mark.library
 def test_in_library_is_worked_out_anew_for_a_remembered_answer(apple, client):
     http, library = client
     assert http.get("/api/catalog/artists/7").json()["shelves"][0]["items"][0]["in_library"] is None
@@ -138,6 +141,7 @@ def test_a_cover_of_no_album_is_not_asked_for(apple, client):
     assert "cover" not in apple
 
 
+@pytest.mark.library
 def test_a_song_in_search_is_marked_when_its_albums_folder_has_it(apple, client, monkeypatch):
     http, library = client
 

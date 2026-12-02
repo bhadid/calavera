@@ -1,8 +1,9 @@
 """User-changeable settings, stored in the database as one JSON document.
 
-To add a setting: add a field with a default here, use it where needed, and
-expose it in the frontend's Settings page. Stored documents missing the new
-field pick up the default automatically.
+To add a setting: add a field with a default here (or, for one that only
+concerns the music library, in calavera_library/settings.py), use it where
+needed, and expose it in the frontend's Settings page. Stored documents
+missing the new field pick up the default automatically.
 """
 from __future__ import annotations
 
@@ -33,9 +34,3 @@ class Settings(BaseModel):
     # Hours a download for the user's device waits in staging before its
     # files are deleted, when it is not downloaded (or the above is off).
     keep_ready_hours: int = Field(default=24, ge=1, le=168)
-    # Days the files of a download that was not imported (it failed, was
-    # interrupted, or found the album already in the library) stay in
-    # staging, for "Keep N tracks" and "Add missing tracks".
-    keep_files_days: int = Field(default=7, ge=1, le=30)
-    # Ask the media server set up in .env to scan the library after each import.
-    scan_after_import: bool = True

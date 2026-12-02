@@ -1,4 +1,4 @@
-from calavera import library
+from calavera import naming as library
 from calavera.plan import make_plan, track_file_stem
 
 

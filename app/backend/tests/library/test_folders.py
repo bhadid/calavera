@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from calavera import library
+from calavera_library import folders as library
 
 
 def tree(root):

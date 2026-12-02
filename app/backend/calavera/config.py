@@ -2,6 +2,8 @@
 
 These are deployment facts (paths, service addresses) that cannot change while
 the app runs. Everything a user may change at runtime lives in `settings.py`.
+The music library's own (its folder, the media server) are read by
+calavera_library/config.py.
 """
 from __future__ import annotations
 
@@ -33,7 +35,6 @@ def host_name(value: str) -> str:
 class Config:
     data_dir: Path          # database and generated amdl configs
     staging_dir: Path       # downloads in progress, one folder per job
-    library_dir: Path       # the music library (import destination)
     static_dir: Path        # built frontend
     wrapper_url: str        # wrapper-lite API
     supervisor_url: str     # wrapper supervisor control API
@@ -44,11 +45,6 @@ class Config:
     # any other Host header are refused (DNS rebinding).
     allowed_hosts: tuple[str, ...] = ()
     api_docs: bool = False      # serve /api/docs, which loads assets from a CDN
-    # A media server to scan the library after each import (Subsonic API,
-    # e.g. Navidrome). Off unless all three are set; see media.py.
-    subsonic_url: str = ""
-    subsonic_user: str = ""
-    subsonic_password: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -60,7 +56,6 @@ def load() -> Config:
     return Config(
         data_dir=Path(env("CALAVERA_DATA_DIR", "/data")),
         staging_dir=Path(env("CALAVERA_STAGING_DIR", "/staging")),
-        library_dir=Path(env("CALAVERA_LIBRARY_DIR", "/library")),
         static_dir=Path(env("CALAVERA_STATIC_DIR", "/app/static")),
         wrapper_url=env("CALAVERA_WRAPPER_URL", "http://wrapper:12340").rstrip("/"),
         supervisor_url=env("CALAVERA_SUPERVISOR_URL", "http://wrapper:12341").rstrip("/"),
@@ -69,7 +64,4 @@ def load() -> Config:
         ffmpeg_bin=env("CALAVERA_FFMPEG_BIN", "ffmpeg"),
         allowed_hosts=tuple(h for h in map(host_name, env("CALAVERA_ALLOWED_HOSTS", "").split(",")) if h),
         api_docs=env("CALAVERA_API_DOCS", "") == "1",
-        subsonic_url=env("CALAVERA_SUBSONIC_URL", "").strip().rstrip("/"),
-        subsonic_user=env("CALAVERA_SUBSONIC_USER", "").strip(),
-        subsonic_password=env("CALAVERA_SUBSONIC_PASSWORD", ""),
     )

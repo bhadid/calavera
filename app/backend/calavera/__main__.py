@@ -1,15 +1,8 @@
-"""Entry point: `python -m calavera`."""
-import os
-
-import uvicorn
-
+"""Entry point: `python -m calavera`, Calavera without the music library
+(downloads to the user's device only). With the library, the entry point is
+`python -m calavera_library`."""
 from .api import create_app
+from .server import run
 
 if __name__ == "__main__":
-    uvicorn.run(
-        create_app(),
-        host=os.environ.get("CALAVERA_HOST", "0.0.0.0"),
-        port=int(os.environ.get("CALAVERA_PORT", "8080")),
-        log_level=os.environ.get("CALAVERA_LOG_LEVEL", "info"),
-        access_log=False,
-    )
+    run(create_app())
