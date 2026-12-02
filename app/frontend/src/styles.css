@@ -2157,15 +2157,6 @@ button.row {
 .banner .icon {
   flex: none;
 }
-.banner-action {
-  cursor: default;
-}
-.banner-action > span {
-  flex: 1;
-}
-.banner-action .btn {
-  flex: none;
-}
 .banner-success .icon {
   color: var(--good);
 }

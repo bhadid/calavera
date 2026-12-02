@@ -159,9 +159,9 @@ the 6-digit code.
   you are: the button shows the progress, and when the files are ready the
   browser saves them. Keep Calavera open in that tab until then (a tab in
   the background or a phone that slept saves them when you come back).
-  Some browsers hold back a download no tap started (Safari on iPhone, or
-  Chrome asking about several downloads): the message that appears then
-  has a **Save** button, and so does the download button.
+  Chrome and Brave ask once whether Calavera may download several files.
+  A download the browser held back can be saved with the **Save** button
+  that the download button turns into, or from the Queue.
 - **Queue:** what is downloading, with its progress, what is up next, what
   is ready to download to your device, and the history by day; tap an entry
   for its details, actions and log. A download for your device is deleted

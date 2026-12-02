@@ -4,19 +4,7 @@ import type { Job, ServerEvent, Status } from "./types";
 
 type LogListener = (line: string, ts: number) => void;
 type ToastKind = "info" | "error" | "success";
-/** A link in a toast: a file to save (a link, so the tap counts as the user's). */
-interface ToastAction {
-  label: string;
-  href: string;
-}
-interface ToastOptions {
-  action?: ToastAction;
-  /** Stays until dismissed or closed with closeToast. */
-  sticky?: boolean;
-  /** A later toast with the same key replaces this one; see closeToast. */
-  key?: string;
-}
-interface Toast extends ToastOptions {
+interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
@@ -33,11 +21,9 @@ interface Store {
   refreshStatus: () => void;
   /** Receive live log lines of one job. Returns an unsubscribe function. */
   onLog: (jobId: string, listener: LogListener) => () => void;
-  notify: (message: string, kind?: ToastKind, options?: ToastOptions) => void;
+  notify: (message: string, kind?: ToastKind) => void;
   toasts: Toast[];
   dismiss: (id: number) => void;
-  /** Close the toast given this key, if it is still there. */
-  closeToast: (key: string) => void;
   /**
    * Jobs this tab asked to download to the device: the browser saves each
    * one by itself once it is ready (see StoreProvider).
@@ -124,20 +110,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const lastStatus = useRef(new Map<string, Job["status"]>());
 
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
-  const closeToast = useCallback((key: string) => setToasts((all) => all.filter((t) => t.key !== key)), []);
   const notify = useCallback(
-    (message: string, kind: ToastKind = "info", options: ToastOptions = {}) => {
+    (message: string, kind: ToastKind = "info") => {
       const id = nextToast.current++;
-      setToasts((all) => [...all.filter((t) => !options.key || t.key !== options.key).slice(-3), { id, kind, message, ...options }]);
-      if (!options.sticky) window.setTimeout(() => dismiss(id), kind === "error" ? 9000 : 5000);
+      setToasts((all) => [...all.slice(-3), { id, kind, message }]);
+      window.setTimeout(() => dismiss(id), kind === "error" ? 9000 : 5000);
     },
     [dismiss],
   );
 
-  // Downloads to the device started in this tab save themselves once ready.
-  // The browser may hold back a download no tap started (Safari on iPhone,
-  // or Chrome asking about several downloads), and the page cannot tell, so
-  // a toast with a Save link stays until the server has sent the file.
+  // Downloads to the device started in this tab save themselves once ready,
+  // each once. Should the browser hold one back (a download no tap started),
+  // its download button and the Queue offer it to save.
   const mine = useRef(readIds(DOWNLOADS));
   const saved = useRef(readIds(SAVED));
   const expectDownload = useCallback((ids: string[]) => {
@@ -148,25 +132,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     writeIds(DOWNLOADS, mine.current);
     writeIds(SAVED, saved.current);
   }, []);
-  const forget = useCallback(
-    (id: string) => {
-      closeToast(id);
-      if (!mine.current.delete(id)) return;
-      saved.current.delete(id);
-      writeIds(DOWNLOADS, mine.current);
-      writeIds(SAVED, saved.current);
-    },
-    [closeToast],
-  );
+  const forget = useCallback((id: string) => {
+    if (!mine.current.delete(id)) return;
+    saved.current.delete(id);
+    writeIds(DOWNLOADS, mine.current);
+    writeIds(SAVED, saved.current);
+  }, []);
   /** What a job's new state means for this tab; `before` is its last known status. */
   const consider = useCallback(
     (job: Job, before: Job["status"] | undefined) => {
-      const becameReady = job.status === "ready" && before !== undefined && before !== "ready";
-      if (!mine.current.has(job.id)) {
-        if (becameReady) notify(`${titleOf(job)} is ready. Download it from the Queue.`, "success");
-        return;
-      }
-      if (job.status === "queued" || job.status === "running") return;
+      // Another tab's or device's download is that one's to save.
+      if (!mine.current.has(job.id) || job.status === "queued" || job.status === "running") return;
       if (!waitsForDevice(job)) {
         if ((job.status === "failed" || job.status === "interrupted") && (before === "queued" || before === "running")) {
           notify(`${titleOf(job)}: ${job.error || "the download failed."}`, "error");
@@ -174,16 +150,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         forget(job.id); // sent, expired, failed or canceled: nothing more to save
         return;
       }
-      const action = { label: "Save", href: api.downloadUrl(job.id) };
-      if (saved.current.has(job.id)) {
-        // Tried before this reload; once is enough without a tap.
-        notify(`${titleOf(job)} is ready to save.`, "success", { action, sticky: true, key: job.id });
-        return;
-      }
+      if (saved.current.has(job.id)) return; // tried before a reload; once is enough
       saved.current.add(job.id);
       writeIds(SAVED, saved.current);
-      saveFile(action.href);
-      notify(`Saving ${titleOf(job)}. If nothing happens, tap Save.`, "success", { action, sticky: true, key: job.id });
+      saveFile(api.downloadUrl(job.id));
+      notify(`Saving ${titleOf(job)}.`, "success");
     },
     [notify, forget],
   );
@@ -295,8 +266,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, closeToast, expectDownload }),
-    [jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, closeToast, expectDownload],
+    () => ({ jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, expectDownload }),
+    [jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, expectDownload],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

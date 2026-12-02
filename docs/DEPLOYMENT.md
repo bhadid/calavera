@@ -433,7 +433,7 @@ Work through these in order; each one rules out a different part.
 5. **Downloading, without touching the library:** open any album, choose one
    song, and press the **download arrow** (to this device, not *Add to
    library*). The job runs through the Queue, and when it is ready the
-   browser saves the file by itself (or offers a **Save** button). That proves the Apple session, the decryption keys and the
+   browser saves the file by itself. That proves the Apple session, the decryption keys and the
    FLAC conversion. Remove the job afterwards.
 6. **The library:** add one song or single you want anyway with *Add to
    library*. It should end as *In library*, and appear under
