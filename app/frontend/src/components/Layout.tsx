@@ -157,12 +157,27 @@ export function Layout() {
       </nav>
 
       <div className="banners" role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <button key={t.id} className={`banner banner-${t.kind}`} onClick={() => dismiss(t.id)} aria-label={`${t.message} Dismiss.`}>
-            <Icon name={BANNER_ICON[t.kind]} size={20} />
-            <span>{t.message}</span>
-          </button>
-        ))}
+        {toasts.map((t) =>
+          // A link cannot sit inside a button: a toast with one is a box
+          // holding the message, the link and a dismiss button.
+          t.action ? (
+            <div key={t.id} className={`banner banner-${t.kind} banner-action`}>
+              <Icon name={BANNER_ICON[t.kind]} size={20} />
+              <span>{t.message}</span>
+              <a className="btn btn-filled btn-small" href={t.action.href} download>
+                {t.action.label}
+              </a>
+              <button type="button" className="btn btn-plain btn-icon" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          ) : (
+            <button key={t.id} className={`banner banner-${t.kind}`} onClick={() => dismiss(t.id)} aria-label={`${t.message} Dismiss.`}>
+              <Icon name={BANNER_ICON[t.kind]} size={20} />
+              <span>{t.message}</span>
+            </button>
+          ),
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { atTime, duration, plural, year } from "../lib/format";
+import { api } from "../lib/api";
 import { blocked, useAlbumPage } from "../lib/hooks/album";
 import { ArtistNames } from "../components/ArtistNames";
 import { CoverViewer } from "../components/CoverViewer";
@@ -19,7 +20,7 @@ export function AlbumPage() {
   const markedByLink = Boolean((useLocation().state as AlbumLinkState | null)?.otherRelease);
   const {
     album, error, numbers, otherRelease: asked, selected, toggle, toggleAll, busy, addToLibrary, download, label,
-    otherEdition, selectable, forLibrary, canAdd, unavailable, owned, everything, queued, queuedDevice,
+    otherEdition, selectable, forLibrary, canAdd, unavailable, owned, everything, queued, queuedDevice, readyDevice,
   } = useAlbumPage(id, storefront);
   const libraryProblem = useLibraryProblem();
   const hasLibrary = useHasLibrary();
@@ -187,7 +188,7 @@ export function AlbumPage() {
             queuedDevice ? (
               "This album is already in the queue."
             ) : (
-              "Downloads the selected songs. They wait in the queue until you save them on this device."
+              "Downloads the selected songs. Your browser saves them when they are ready; keep Calavera open until then."
             )
           ) : queued ? (
             "This album is already in the queue."
@@ -202,16 +203,28 @@ export function AlbumPage() {
             </>
           )}
         </p>
-        <button
-          className={hasLibrary ? "btn btn-gray btn-device" : "btn btn-filled"}
-          disabled={busy || selected.size === 0 || Boolean(queuedDevice)}
-          onClick={download}
-          title={selected.size ? `Download ${plural(selected.size, "song")} to this device` : "Select songs to download"}
-          aria-label={queuedDevice ? `${deviceLabel} for this device` : "Download to this device"}
-        >
-          {queuedDevice ? <JobRing job={queuedDevice} size={19} /> : <Icon name="download" size={19} weight={2.2} />}
-          <span className="btn-text">{queuedDevice ? deviceLabel : "Download"}</span>
-        </button>
+        {readyDevice && !queuedDevice ? (
+          <a
+            className={hasLibrary ? "btn btn-gray btn-device" : "btn btn-filled"}
+            href={api.downloadUrl(readyDevice.id)}
+            download
+            title="Save the download on this device"
+          >
+            <Icon name="download" size={19} weight={2.2} />
+            <span className="btn-text">Save</span>
+          </a>
+        ) : (
+          <button
+            className={hasLibrary ? "btn btn-gray btn-device" : "btn btn-filled"}
+            disabled={busy || selected.size === 0 || Boolean(queuedDevice)}
+            onClick={download}
+            title={selected.size ? `Download ${plural(selected.size, "song")} to this device` : "Select songs to download"}
+            aria-label={queuedDevice ? `${deviceLabel} for this device` : "Download to this device"}
+          >
+            {queuedDevice ? <JobRing job={queuedDevice} size={19} /> : <Icon name="download" size={19} weight={2.2} />}
+            <span className="btn-text">{queuedDevice ? deviceLabel : "Download"}</span>
+          </button>
+        )}
         {hasLibrary && (
           <button
             className="btn btn-filled"

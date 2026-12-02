@@ -6,7 +6,7 @@ import { useConfirm } from "../../components/Confirm";
 
 /** What can be done with a queue job, with confirmations where files would be lost. */
 export function useJobActions(job: Job) {
-  const { notify } = useStore();
+  const { notify, expectDownload } = useStore();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const untouched = useHasLibrary() ? " Your library stays as it is." : "";
@@ -59,7 +59,12 @@ export function useJobActions(job: Job) {
     busy, active, name, canKeep, canAddMissing, selection,
     cancel: () => act(() => api.cancelJob(job.id)),
     keep: () => act(() => api.importJob(job.id)),
-    retry: () => act(() => api.retryJob(job.id)),
+    retry: () =>
+      act(async () => {
+        await api.retryJob(job.id);
+        // Retried here, a download for the device saves itself like a new one.
+        if (job.options.destination === "device") expectDownload([job.id]);
+      }),
     discard, remove,
   };
 }

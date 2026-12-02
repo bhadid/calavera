@@ -40,8 +40,8 @@ overwriting what is already there.
   which albums you already have. Artist and album names link to their pages
   everywhere, including the download history.
 - **Add to your library or download to your device.** A finished album goes
-  into your music library, or waits in the queue for you to download it in
-  the browser: one song as its file, more as a ZIP.
+  into your music library, or your browser saves it by itself as soon as it
+  is ready: one song as its file, more as a ZIP. No trip to the queue.
 - **Choose songs.** Open an album to pick individual songs. Songs Apple lists
   but does not offer (greyed out in its own apps) are shown as such and left
   out automatically.
@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.11.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.12.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -155,6 +155,13 @@ the 6-digit code.
   a while (a search or an artist page for 15 minutes, an album for an hour)
   instead of asked for again. Reloading the page in your browser, or
   pressing *Search*, asks Apple afresh.
+- **Downloading to your device:** press the download arrow and stay where
+  you are: the button shows the progress, and when the files are ready the
+  browser saves them. Keep Calavera open in that tab until then (a tab in
+  the background or a phone that slept saves them when you come back).
+  Some browsers hold back a download no tap started (Safari on iPhone, or
+  Chrome asking about several downloads): the message that appears then
+  has a **Save** button, and so does the download button.
 - **Queue:** what is downloading, with its progress, what is up next, what
   is ready to download to your device, and the history by day; tap an entry
   for its details, actions and log. A download for your device is deleted
