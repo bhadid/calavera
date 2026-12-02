@@ -25,7 +25,7 @@ const addable = (track: Track, otherEdition: boolean) => !blocked(track, otherEd
  */
 export function useAlbumPage(id: string, storefront?: string) {
   const navigate = useNavigate();
-  const { jobs, notify } = useStore();
+  const { jobs, notify, expectDownload } = useStore();
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
   const [error, setError] = useState("");
   const [numbers, setNumbers] = useState("");
@@ -98,6 +98,11 @@ export function useAlbumPage(id: string, storefront?: string) {
       : undefined;
   const queued = queuedFor("library");
   const queuedDevice = queuedFor("device");
+  // A download for the device whose files wait (the browser saves them by
+  // itself; this is for one that held the download back).
+  const readyDevice = album
+    ? jobs.find((j) => j.apple_id === album.id && j.options.destination === "device" && j.status === "ready" && j.has_files && !j.fetched_at)
+    : undefined;
 
   function toggle(trackId: string) {
     setSelected((current) => {
@@ -126,13 +131,14 @@ export function useAlbumPage(id: string, storefront?: string) {
         notify(result.rejected[0].error, "error");
       } else {
         const what = whole ? "album" : plural(songs.size, "song");
-        notify(
-          destination === "device"
-            ? `${album.name}: the ${what} will be ready to download in the queue.`
-            : `${album.name}: ${what} added to the queue.`,
-          "success",
-        );
-        navigate("/queue");
+        if (destination === "device") {
+          // The user stays here: the browser saves the files when they are ready.
+          expectDownload(result.added.map((j) => j.id));
+          notify(`${album.name}: the ${what} will download when ready.`, "success");
+        } else {
+          notify(`${album.name}: ${what} added to the queue.`, "success");
+          navigate("/queue");
+        }
       }
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "Could not add that to the queue.", "error");
@@ -151,6 +157,6 @@ export function useAlbumPage(id: string, storefront?: string) {
   return {
     album, error, numbers, otherRelease, selected, toggle, toggleAll, busy, label,
     addToLibrary: () => get("library"), download: () => get("device"),
-    otherEdition, selectable, forLibrary, canAdd, unavailable, owned, everything, wholeAlbum, queued, queuedDevice,
+    otherEdition, selectable, forLibrary, canAdd, unavailable, owned, everything, wholeAlbum, queued, queuedDevice, readyDevice,
   };
 }

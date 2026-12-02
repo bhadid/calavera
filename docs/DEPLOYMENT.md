@@ -191,7 +191,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.11.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.12.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -221,7 +221,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.11.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.12.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -432,8 +432,8 @@ Work through these in order; each one rules out a different part.
 4. **Media server**, if set up: *Settings → Media server → Test connection*.
 5. **Downloading, without touching the library:** open any album, choose one
    song, and press the **download arrow** (to this device, not *Add to
-   library*). The job runs through the Queue and ends as *Ready to
-   download*. That proves the Apple session, the decryption keys and the
+   library*). The job runs through the Queue, and when it is ready the
+   browser saves the file by itself. That proves the Apple session, the decryption keys and the
    FLAC conversion. Remove the job afterwards.
 6. **The library:** add one song or single you want anyway with *Add to
    library*. It should end as *In library*, and appear under
@@ -582,6 +582,10 @@ What it keeps, and where:
 | a download that failed | kept for `keep_files_days` | deleted at once |
 | the music library | `LIBRARY_PATH` | none; the image has no library code |
 | the Apple Music session | `wrapper-session` volume | the same (see below) |
+
+A download is saved by the browser that asked for it, as soon as it is ready
+(see *Downloading to your device* in the README); the Queue is only needed
+for one that browser did not get.
 
 Settings are shared by every browser, as in the full edition, and are back
 to their defaults after a restart. "Delete after download" removes a

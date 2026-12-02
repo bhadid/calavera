@@ -24,6 +24,11 @@ interface Store {
   notify: (message: string, kind?: ToastKind) => void;
   toasts: Toast[];
   dismiss: (id: number) => void;
+  /**
+   * Jobs this tab asked to download to the device: the browser saves each
+   * one by itself once it is ready (see StoreProvider).
+   */
+  expectDownload: (ids: string[]) => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -55,6 +60,43 @@ export function useHasLibrary(): boolean {
   return status ? status.library !== null : true;
 }
 
+// The downloads this tab started, and those it already tried to save. In
+// sessionStorage: a reload keeps them, and other tabs (or another device)
+// do not save what this one asked for.
+const DOWNLOADS = "calavera.downloads";
+const SAVED = "calavera.saved";
+
+function readIds(key: string): Set<string> {
+  try {
+    const list: unknown = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeIds(key: string, ids: Set<string>): void {
+  try {
+    sessionStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // Storage off (private mode): this tab still saves until it is reloaded.
+  }
+}
+
+/** Have the browser save a file, as if a download link was tapped. */
+function saveFile(href: string): void {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = "";
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+const waitsForDevice = (job: Job) => job.status === "ready" && job.has_files && !job.fetched_at;
+const titleOf = (job: Job) => job.title || (job.kind === "album" ? "Your album" : "Your song");
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [jobsLoaded, setJobsLoaded] = useState(false);
@@ -75,6 +117,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => dismiss(id), kind === "error" ? 9000 : 5000);
     },
     [dismiss],
+  );
+
+  // Downloads to the device started in this tab save themselves once ready,
+  // each once. Should the browser hold one back (a download no tap started),
+  // its download button and the Queue offer it to save.
+  const mine = useRef(readIds(DOWNLOADS));
+  const saved = useRef(readIds(SAVED));
+  const expectDownload = useCallback((ids: string[]) => {
+    ids.forEach((id) => {
+      mine.current.add(id);
+      saved.current.delete(id); // a retried job saves again
+    });
+    writeIds(DOWNLOADS, mine.current);
+    writeIds(SAVED, saved.current);
+  }, []);
+  const forget = useCallback((id: string) => {
+    if (!mine.current.delete(id)) return;
+    saved.current.delete(id);
+    writeIds(DOWNLOADS, mine.current);
+    writeIds(SAVED, saved.current);
+  }, []);
+  /** What a job's new state means for this tab; `before` is its last known status. */
+  const consider = useCallback(
+    (job: Job, before: Job["status"] | undefined) => {
+      // Another tab's or device's download is that one's to save.
+      if (!mine.current.has(job.id) || job.status === "queued" || job.status === "running") return;
+      if (!waitsForDevice(job)) {
+        if ((job.status === "failed" || job.status === "interrupted") && (before === "queued" || before === "running")) {
+          notify(`${titleOf(job)}: ${job.error || "the download failed."}`, "error");
+        }
+        forget(job.id); // sent, expired, failed or canceled: nothing more to save
+        return;
+      }
+      if (saved.current.has(job.id)) return; // tried before a reload; once is enough
+      saved.current.add(job.id);
+      writeIds(SAVED, saved.current);
+      saveFile(api.downloadUrl(job.id));
+      notify(`Saving ${titleOf(job)}.`, "success");
+    },
+    [notify, forget],
   );
 
   useEffect(() => whenSignedOut(() => setSignedOut(true)), []);
@@ -100,7 +182,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       api
         .jobs()
         .then((list) => {
-          list.forEach((j) => lastStatus.current.set(j.id, j.status));
+          const known = new Set(list.map((j) => j.id));
+          [...mine.current].filter((id) => !known.has(id)).forEach(forget);
+          list.forEach((j) => {
+            consider(j, lastStatus.current.get(j.id));
+            lastStatus.current.set(j.id, j.status);
+          });
           setJobs(list);
           setJobsLoaded(true);
         })
@@ -124,9 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (event.type === "job") {
           const before = lastStatus.current.get(event.job.id);
           lastStatus.current.set(event.job.id, event.job.status);
-          if (event.job.status === "ready" && before && before !== "ready") {
-            notify(`${event.job.title || "Your download"} is ready. Download it from the Queue.`, "success");
-          }
+          consider(event.job, before);
           setJobs((all) => {
             const index = all.findIndex((j) => j.id === event.job.id);
             if (index === -1) return [event.job, ...all];
@@ -135,6 +220,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return copy;
           });
         } else if (event.type === "removed") {
+          forget(event.id);
           setJobs((all) => all.filter((j) => j.id !== event.id));
         } else if (event.type === "log") {
           logListeners.current.get(event.id)?.forEach((listener) => listener(event.line, event.ts));
@@ -155,7 +241,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       close();
     };
-  }, [notify, signedOut]);
+  }, [consider, forget, signedOut]);
 
   // Status changes slowly, except during a sign-in.
   // An expired session changes only when the user signs in, which makes it busy.
@@ -180,8 +266,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss }),
-    [jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss],
+    () => ({ jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, expectDownload }),
+    [jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss, expectDownload],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
