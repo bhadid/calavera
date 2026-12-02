@@ -16,6 +16,7 @@ which belong to your network and are not in this repository.
 - [Operating](#operating)
 - [Updating](#updating)
 - [Moving to another host, or retiring one](#moving-to-another-host-or-retiring-one)
+- [Kiosk edition](#kiosk-edition)
 - [Troubleshooting](#troubleshooting)
 
 ## Before you start
@@ -190,7 +191,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.10.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.11.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -220,7 +221,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.10.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.11.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -565,6 +566,57 @@ Do this before signing in on the new host.
 step 1, `docker compose stop`, copy `data/calavera.db` to the new install's
 `data/` before its first start, and make it owned by the new `PUID:PGID`.
 Do not copy the `wrapper-session` volume; sign in again on the new host.
+
+## Kiosk edition
+
+Calavera without the music library: search, download, convert, and the
+download goes to your device. Nothing else. Use it where there is no library
+to fill, or where the server should keep as little as possible.
+
+What it keeps, and where:
+
+| | Full edition | Kiosk edition |
+|---|---|---|
+| queue, job logs, settings | `data/calavera.db` | memory; gone after a restart |
+| downloads in progress, ready ones | `STAGING_PATH` | a RAM disk (4 GB); gone after a restart |
+| a download that failed | kept for `keep_files_days` | deleted at once |
+| the music library | `LIBRARY_PATH` | none; the image has no library code |
+| the Apple Music session | `wrapper-session` volume | the same (see below) |
+
+Settings are shared by every browser, as in the full edition, and are back
+to their defaults after a restart. "Delete after download" removes a
+download from the RAM disk 10 minutes after your device got it.
+
+Install as in [2. Install](#2-install), with `compose.kiosk.yaml`. In `.env`,
+`LIBRARY_PATH`, `STAGING_PATH` and `SUBSONIC_*` are not used:
+
+```bash
+docker compose -f compose.kiosk.yaml build
+docker compose -f compose.kiosk.yaml up -d
+```
+
+Use `-f compose.kiosk.yaml` for every `docker compose` command of this
+install. The file has the same project and service names as `compose.yaml`,
+so a reverse proxy or [a login in front](#a-login-in-front) works the same.
+It also means the two replace each other: switching from one to the other
+keeps the Apple session, and they never run side by side (one Apple account,
+one wrapper). The full edition's `data/` folder is left alone, so switching
+back brings its queue and settings back.
+
+Limits:
+
+- One album at a time must fit on the RAM disk while it is converted: about
+  2 GB for an hour of hi-res audio. For bigger downloads raise both the
+  `size` of `/staging` and `mem_limit` (the RAM disk counts against it).
+- A restart (an update, a reboot) ends a running download and empties the
+  queue.
+
+**The Apple session in RAM too.** By default the session stays on its
+volume, so you do not sign in again after every restart. To keep it in RAM
+as well, replace the `wrapper-session` line of the wrapper's `volumes` with
+the `tmpfs` line in the comment above it. Every restart of the wrapper then
+asks for a new sign-in (with a two-factor code). This switch was not tested
+with a sign-in yet.
 
 ## Troubleshooting
 

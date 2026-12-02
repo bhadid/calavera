@@ -60,14 +60,15 @@ class NewJobItem(BaseModel):
     url: str
     # Song ids to download from an album link. Empty or absent: the whole album.
     track_ids: list[str] | None = Field(default=None, max_length=500)
-    # "device": keep the files for the browser instead of adding them to the library.
-    destination: Literal["library", "device"] = "library"
+    # "device": keep the files for the browser; "library": add them to the
+    # library (full edition only). Absent: the library if there is one.
+    destination: Literal["library", "device"] | None = None
 
 
 class NewJobs(BaseModel):
     """Either plain links, or items when specific songs of an album are wanted."""
     urls: list[str] = Field(default_factory=list, max_length=50)
-    destination: Literal["library", "device"] = "library"
+    destination: Literal["library", "device"] | None = None
     items: list[NewJobItem] = Field(default_factory=list, max_length=50)
 
 
@@ -256,6 +257,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         extra = await asyncio.to_thread(library.status) if library else {"library": None, "staging": {}}
         return {
             "version": __version__,
+            "edition": "full" if library else "kiosk",
             "wrapper": await wrapper.status(),
             "library": extra["library"],
             "staging": {**staging, **extra["staging"]},
@@ -276,6 +278,8 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         wanted = [NewJobItem(url=u, destination=body.destination) for u in plain] + body.items
         if not wanted:
             raise HTTPException(422, "No links were given.")
+        if any(item.destination and item.destination not in jobs.destinations for item in wanted):
+            raise HTTPException(422, "This Calavera has no music library: downloads go to your device.")
         added, rejected = [], []
         for item in wanted:
             try:

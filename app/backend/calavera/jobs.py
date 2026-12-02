@@ -30,8 +30,9 @@ What a job downloads is decided in `_plan`: songs Apple does not offer are
 left out up front (that is expected, not a failure), and so are tracks the
 library already has when merging.
 
-Staging: each job owns `<staging>/<job id>/`. A `ready` job's files are
-deleted `keep_ready_hours` after it finished, or with `delete_after_download`
+Staging: each job owns `<staging>/<job id>/`. A job that fails, is canceled
+or interrupted loses its files at once (LibraryJobs keeps them for importing
+after all: `keeps_files`). A `ready` job's files are deleted `keep_ready_hours` after it finished, or with `delete_after_download`
 `FETCHED_GRACE` seconds after the browser got all of them (see `expired`).
 Before a download, the job's size is estimated and checked against the free
 space in staging, and in the destination (see space.py).
@@ -102,14 +103,6 @@ def expired(jobs: list[dict[str, Any]], now: float, hours: int, after_download: 
     return due
 
 
-def kept_note(finished: int) -> str:
-    """The end of a failed download's message: what can still be kept."""
-    if not finished:
-        return " Nothing was imported, and no track finished downloading."
-    which = "the track that finished" if finished == 1 else f"the {finished} tracks that finished"
-    return f" Nothing was imported; {which} can be kept."
-
-
 def failure_reason(failures: list[str]) -> str:
     """What to tell the user about amdl's "Failed to …" lines: the first one,
     and what it means when the wrapper could not get a decryption key."""
@@ -137,8 +130,11 @@ class StagedAlbum:
 
 
 class JobManager:
-    # Where a job may deliver its files; LibraryJobs adds "library".
+    # Where a job may deliver its files, the default first; LibraryJobs puts
+    # "library" first.
     destinations: tuple[str, ...] = ("device",)
+    # Whether a job that failed or was interrupted keeps its files in staging.
+    keeps_files = False
 
     def __init__(
         self,
@@ -171,6 +167,8 @@ class JobManager:
                 job["id"], status="interrupted", stage="", finished_at=time.time(),
                 error="Calavera was restarted while this job was running. Retry to run it again.",
             )
+            if not self.keeps_files:
+                shutil.rmtree(self.staging_dir(job["id"]), ignore_errors=True)
         self._task = asyncio.create_task(self._worker(), name="job-worker")
         self._sweeper = asyncio.create_task(self._sweep_forever(), name="job-sweeper")
 
@@ -305,11 +303,13 @@ class JobManager:
         return self._db.get_logs(job_id)
 
     # -- commands ----------------------------------------------------------------
-    def enqueue(self, raw_url: str, track_ids: list[str] | None = None, destination: str = "device") -> dict[str, Any]:
+    def enqueue(self, raw_url: str, track_ids: list[str] | None = None, destination: str | None = None) -> dict[str, Any]:
         """Add a job. `track_ids` limits an album job to those songs;
         `destination` "device" keeps the files for the browser, "library"
-        (with LibraryJobs) imports them. Raises urls.UnsupportedUrl or
-        JobError (duplicate, or a destination this edition does not have)."""
+        (with LibraryJobs) imports them; None: the first of `destinations`.
+        Raises urls.UnsupportedUrl or JobError (duplicate, or a destination
+        this edition does not have)."""
+        destination = destination or self.destinations[0]
         if destination not in self.destinations:
             raise JobError(f"Unknown destination {destination!r}.")
         parsed = urls.parse(raw_url)
@@ -428,14 +428,19 @@ class JobManager:
                 self._finish(job["id"], "canceled", error="", detail="")
             except JobError as e:
                 self._log(job["id"], f"✖ {e}")
-                self._finish(job["id"], "failed", error=str(e))
+                self._fail(job["id"], str(e))
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # a bug: report it instead of killing the worker
                 self._log(job["id"], f"✖ Unexpected error: {e!r}")
-                self._finish(job["id"], "failed", error=f"Unexpected error: {e}")
+                self._fail(job["id"], f"Unexpected error: {e}")
             finally:
                 self._current, self._runner = None, None
+
+    def _fail(self, job_id: str, error: str) -> None:
+        if not self.keeps_files:
+            shutil.rmtree(self.staging_dir(job_id), ignore_errors=True)
+        self._finish(job_id, "failed", error=error)
 
     def _finish(self, job_id: str, status: str, **fields: Any) -> None:
         fields.setdefault("stage", "")
@@ -668,26 +673,22 @@ class JobManager:
         summary = result.progress.summary
         reason = failure_reason(result.progress.failures)
         if summary is None:
-            kept = await self._keep_finished(job_id)
             raise JobError(
                 f"The downloader stopped without a result (exit code {result.exit_code}). {reason or 'See the log.'}"
-                + kept_note(kept)
+                + await self._failed_download_note(job_id)
             )
         if not summary.clean or result.exit_code != 0 or (expected and summary.completed < expected):
             total = max(summary.total, expected)
-            kept = await self._keep_finished(job_id)
             raise JobError(
                 f"{summary.completed} of {total} tracks downloaded, {total - summary.completed} failed. "
                 + (reason or "See the log for the reason.")
-                + kept_note(kept)
+                + await self._failed_download_note(job_id)
             )
 
-    async def _keep_finished(self, job_id: str) -> int:
-        """After a failed download: remove the tracks it left unfinished
-        (staging only; amdl cannot resume them), so that what the job offers
-        to keep is only what finished. Returns how many finished."""
-        await asyncio.to_thread(self._drop_unfinished, job_id)
-        return len(self._staged_tracks(job_id))
+    async def _failed_download_note(self, job_id: str) -> str:
+        """The end of a failed download's message (LibraryJobs: what can still
+        be kept). Without kept files, nothing."""
+        return ""
 
     def _drop_unfinished(self, job_id: str) -> None:
         """Remove tracks a download left incomplete: after it failed, and

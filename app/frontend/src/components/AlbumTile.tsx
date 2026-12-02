@@ -15,13 +15,16 @@ export interface AlbumLinkState {
 
 /**
  * Adds an item to the library (through the queue), or shows that it is
- * queued, downloading or owned. Compact, it is a round icon button, and the
- * states take the same width so that a list of them lines up.
+ * queued, downloading or owned. Without a library (the kiosk edition) it
+ * downloads to the device instead, and a finished download links to the
+ * queue, where its files are. Compact, it is a round icon button, and the
+ * states take the same width so that a list of them lines up. `name`: what
+ * the item is called, for the compact button's label.
  */
-export function QueueButton({ url, appleId, inLibrary, label = "Add to library", compact = false }: {
-  url: string; appleId: string; inLibrary?: string | null; label?: string; compact?: boolean;
+export function QueueButton({ url, appleId, inLibrary, name, compact = false }: {
+  url: string; appleId: string; inLibrary?: string | null; name?: string; compact?: boolean;
 }) {
-  const { state, job, busy, add } = useQueueItem(url, appleId, inLibrary);
+  const { state, job, busy, add, hasLibrary } = useQueueItem(url, appleId, inLibrary);
   const libraryProblem = useLibraryProblem();
   const shape = compact ? " owned-compact" : "";
   if ((state === "queued" || state === "running") && job) {
@@ -40,6 +43,15 @@ export function QueueButton({ url, appleId, inLibrary, label = "Add to library",
       </span>
     );
   }
+  if (state === "ready") {
+    return (
+      <Link to="/queue" className={`owned${shape}`} title={compact ? "Ready in the queue" : undefined}>
+        <Icon name="check" size={17} weight={2.6} />
+        {compact ? <span className="sr-only">Ready in the queue</span> : "Ready"}
+      </Link>
+    );
+  }
+  const label = hasLibrary ? (name && compact ? `Add ${name} to library` : "Add to library") : name && compact ? `Download ${name}` : "Download";
   return (
     <button
       className={`btn btn-tinted btn-small${compact ? " btn-icon" : " btn-add"}`}
@@ -48,7 +60,7 @@ export function QueueButton({ url, appleId, inLibrary, label = "Add to library",
       aria-label={compact ? label : undefined}
       title={libraryProblem ?? (compact ? label : undefined)}
     >
-      <Icon name="plus" size={17} weight={2.2} />
+      <Icon name={hasLibrary ? "plus" : "download"} size={17} weight={2.2} />
       {!compact && label}
     </button>
   );

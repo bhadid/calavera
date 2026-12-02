@@ -1,7 +1,8 @@
 """SQLite persistence: jobs, their log lines, and the settings document.
 
 One connection guarded by a lock. Every call is a short, local operation, so
-it is safe to call from the event loop without a thread hop.
+it is safe to call from the event loop without a thread hop. Without a path
+the database lives in memory only (the kiosk edition).
 """
 from __future__ import annotations
 
@@ -61,9 +62,10 @@ _ADDED_COLUMNS = {
 
 
 class Database:
-    def __init__(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+    def __init__(self, path: Path | None) -> None:
+        if path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(path or ":memory:", check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         with self._lock:

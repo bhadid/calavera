@@ -5,7 +5,7 @@ import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
 import { atTime, bytes, plural } from "../lib/format";
 import { useSettingsDraft } from "../lib/hooks/settings";
-import { useStore } from "../lib/store";
+import { useHasLibrary, useStore } from "../lib/store";
 import { useTheme, type Theme } from "../lib/theme";
 import type { MediaServer, Settings, Storefront } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
@@ -88,6 +88,7 @@ const SOURCE_URL = "https://github.com/bhadid/calavera";
 
 export function SettingsPage() {
   const { status } = useStore();
+  const hasLibrary = useHasLibrary();
   const { saved, draft, set, dirty, undo, save, saving, error } = useSettingsDraft();
   const [accent, setAccent] = useAccent();
   const [theme, setTheme] = useTheme();
@@ -157,22 +158,24 @@ export function SettingsPage() {
           <h2 className="section-title">Storage</h2>
           {/* How full the disks are: status, so tiles of their own above the settings. */}
           <div className="bento bento-fit">
-            <section className="tile stat" style={span(1, 2, 3)} aria-label="Library">
-              <span className="stat-label">Library</span>
-              {!status ? (
-                <span className="stat-value">…</span>
-              ) : status.library.ok ? (
-                <DiskSpace free={status.library.free_bytes} total={status.library.total_bytes} />
-              ) : (
-                <span className="stat-note bad">{status.library.problem}</span>
-              )}
-              {status && status.library.leftovers > 0 && (
-                <span className="stat-note warn">
-                  {plural(status.library.leftovers, "interrupted import")} left in .calavera-incoming at the library's root; it can be
-                  removed by hand.
-                </span>
-              )}
-            </section>
+            {hasLibrary && (
+              <section className="tile stat" style={span(1, 2, 3)} aria-label="Library">
+                <span className="stat-label">Library</span>
+                {!status?.library ? (
+                  <span className="stat-value">…</span>
+                ) : status.library.ok ? (
+                  <DiskSpace free={status.library.free_bytes} total={status.library.total_bytes} />
+                ) : (
+                  <span className="stat-note bad">{status.library.problem}</span>
+                )}
+                {status?.library && status.library.leftovers > 0 && (
+                  <span className="stat-note warn">
+                    {plural(status.library.leftovers, "interrupted import")} left in .calavera-incoming at the library's root; it can be
+                    removed by hand.
+                  </span>
+                )}
+              </section>
+            )}
             <section className="tile stat" style={span(1, 2, 3)} aria-label="Staging">
               <span className="stat-label">Staging</span>
               {!status ? (
@@ -180,12 +183,12 @@ export function SettingsPage() {
               ) : (
                 <DiskSpace free={status.staging.free_bytes} total={status.staging.total_bytes} />
               )}
-              {status && status.staging.kept_jobs > 0 && (
+              {status?.staging.kept_jobs ? (
                 <span className="stat-note">
-                  {bytes(status.staging.kept_bytes)} kept by {plural(status.staging.kept_jobs, "failed or skipped download")} ·{" "}
-                  <DiscardKept bytesKept={status.staging.kept_bytes} jobs={status.staging.kept_jobs} />
+                  {bytes(status.staging.kept_bytes ?? 0)} kept by {plural(status.staging.kept_jobs, "failed or skipped download")} ·{" "}
+                  <DiscardKept bytesKept={status.staging.kept_bytes ?? 0} jobs={status.staging.kept_jobs} />
                 </span>
-              )}
+              ) : null}
             </section>
           </div>
           <div className="bento bento-fit">
@@ -220,6 +223,7 @@ export function SettingsPage() {
                     <Segmented label="Not yet downloaded to a device" value={draft.keep_ready_hours} options={KEEP} onChange={(v) => set("keep_ready_hours", v)} />
                   </div>
                 </div>
+                {hasLibrary && draft.keep_files_days !== undefined && (
                 <div className="setting">
                   <div className="setting-text">
                     <strong>Failed or skipped downloads</strong>
@@ -232,9 +236,12 @@ export function SettingsPage() {
                     <Segmented label="Failed or skipped downloads" value={draft.keep_files_days} options={KEEP_FILES} onChange={(v) => set("keep_files_days", v)} />
                   </div>
                 </div>
+                )}
               </div>
               <p className="help">
-                Albums are copied to Artist/Album. Existing folders are never changed: an album whose folder exists is skipped.
+                {hasLibrary
+                  ? "Albums are copied to Artist/Album. Existing folders are never changed: an album whose folder exists is skipped."
+                  : "This Calavera keeps nothing: the queue and these settings are reset when it restarts, and a download that fails is deleted at once."}
               </p>
             </section>
           </div>
@@ -243,10 +250,14 @@ export function SettingsPage() {
         !error && <p className="empty">Loading…</p>
       )}
 
-      <h2 className="section-title">Media server</h2>
-      <div className="bento bento-fit">
-        <MediaServerTile scanAfterImport={draft?.scan_after_import} onScanAfterImport={(v) => set("scan_after_import", v)} />
-      </div>
+      {hasLibrary && (
+        <>
+          <h2 className="section-title">Media server</h2>
+          <div className="bento bento-fit">
+            <MediaServerTile scanAfterImport={draft?.scan_after_import} onScanAfterImport={(v) => set("scan_after_import", v)} />
+          </div>
+        </>
+      )}
 
       <h2 className="section-title">Appearance</h2>
       {/* Kept in this browser, so outside the form above. */}

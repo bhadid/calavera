@@ -41,6 +41,8 @@ Worth reporting, for example:
 - reaching the wrapper's ports from outside the Compose network with the
   shipped `compose.yaml`;
 - a way for either container to gain root, or capabilities, on the host.
+- in the kiosk edition: anything the app keeps beyond a restart, or writes
+  anywhere but its RAM disks.
 
 ## Other projects
 

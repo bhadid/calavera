@@ -97,7 +97,18 @@ manager through those hooks, and `LibraryExtension` (the shape is
 `calavera/extension.py`) adds the library's routes, its part of
 `/api/status`, the "in library" marks on catalogue answers and downloads
 straight from the library. `create_app(library=...)` takes it; without it the
-app is the kiosk edition.
+app has no library.
+
+The kiosk edition is the core alone, started by `python -m calavera`, which
+also sets `data_dir` to None: the database (queue, logs, settings) lives in
+memory, whatever `CALAVERA_DATA_DIR` says. Without the library a job's
+destination is always the device (`JobManager.destinations`; the API answers
+422 to "library"), and a job that fails or is interrupted loses its files at
+once (`keeps_files`; `LibraryJobs` keeps them for "Keep" and "Add missing
+tracks"). `/api/status` says `"edition": "kiosk"` and `"library": null`, and
+the frontend (one build for both) leaves out everything about the library
+(`useHasLibrary` in `lib/store.tsx`); its add buttons download to the device.
+`compose.kiosk.yaml` puts staging on a RAM disk.
 
 The core never imports `calavera_library`. The Dockerfile's `test-kiosk`
 stage proves it: the core's tests run there without the library package

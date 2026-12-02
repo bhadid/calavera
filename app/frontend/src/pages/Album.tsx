@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { JobRing } from "../components/JobRing";
 import { BackBar } from "../components/Layout";
 import { Notice, span, tint } from "../components/tiles";
-import { useLibraryProblem } from "../lib/store";
+import { useHasLibrary, useLibraryProblem } from "../lib/store";
 
 export function AlbumPage() {
   const { id = "" } = useParams();
@@ -22,6 +22,7 @@ export function AlbumPage() {
     otherEdition, selectable, forLibrary, canAdd, unavailable, owned, everything, queued, queuedDevice,
   } = useAlbumPage(id, storefront);
   const libraryProblem = useLibraryProblem();
+  const hasLibrary = useHasLibrary();
 
   if (error) {
     return (
@@ -182,7 +183,13 @@ export function AlbumPage() {
 
       <div className="actionbar">
         <p>
-          {queued ? (
+          {!hasLibrary ? (
+            queuedDevice ? (
+              "This album is already in the queue."
+            ) : (
+              "Downloads the selected songs. They wait in the queue until you save them on this device."
+            )
+          ) : queued ? (
             "This album is already in the queue."
           ) : libraryProblem ? (
             <>{libraryProblem} You can still download songs to this device.</>
@@ -196,7 +203,7 @@ export function AlbumPage() {
           )}
         </p>
         <button
-          className="btn btn-gray btn-device"
+          className={hasLibrary ? "btn btn-gray btn-device" : "btn btn-filled"}
           disabled={busy || selected.size === 0 || Boolean(queuedDevice)}
           onClick={download}
           title={selected.size ? `Download ${plural(selected.size, "song")} to this device` : "Select songs to download"}
@@ -205,15 +212,17 @@ export function AlbumPage() {
           {queuedDevice ? <JobRing job={queuedDevice} size={19} /> : <Icon name="download" size={19} weight={2.2} />}
           <span className="btn-text">{queuedDevice ? deviceLabel : "Download"}</span>
         </button>
-        <button
-          className="btn btn-filled"
-          disabled={busy || forLibrary.size === 0 || Boolean(queued) || Boolean(libraryProblem)}
-          onClick={addToLibrary}
-          title={libraryProblem ?? undefined}
-        >
-          {forLibrary.size > 0 && !queued && <Icon name="plus" size={19} weight={2.2} />}
-          {queued ? "In the queue" : label}
-        </button>
+        {hasLibrary && (
+          <button
+            className="btn btn-filled"
+            disabled={busy || forLibrary.size === 0 || Boolean(queued) || Boolean(libraryProblem)}
+            onClick={addToLibrary}
+            title={libraryProblem ?? undefined}
+          >
+            {forLibrary.size > 0 && !queued && <Icon name="plus" size={19} weight={2.2} />}
+            {queued ? "In the queue" : label}
+          </button>
+        )}
       </div>
     </div>
   );

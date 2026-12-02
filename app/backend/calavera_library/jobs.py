@@ -45,6 +45,14 @@ from .config import LibraryConfig
 from .media import MediaServer
 from .settings import LibrarySettings
 
+def kept_note(finished: int) -> str:
+    """The end of a failed download's message: what can still be kept."""
+    if not finished:
+        return " Nothing was imported, and no track finished downloading."
+    which = "the track that finished" if finished == 1 else f"the {finished} tracks that finished"
+    return f" Nothing was imported; {which} can be kept."
+
+
 # Finished jobs whose staging files are kept for a while (see stale_files);
 # `ready` has rules of its own.
 KEEPS_FILES = ("failed", "interrupted", "skipped")
@@ -61,6 +69,7 @@ def stale_files(jobs: list[dict[str, Any]], now: float, days: int) -> list[str]:
 
 class LibraryJobs(JobManager):
     destinations = ("library", "device")
+    keeps_files = True
 
     def __init__(
         self,
@@ -116,6 +125,16 @@ class LibraryJobs(JobManager):
         """For lines that may come after the job was removed (a media scan)."""
         if self._db.get_job(job_id):
             self._log(job_id, line)
+
+    async def _failed_download_note(self, job_id: str) -> str:
+        return kept_note(await self._keep_finished(job_id))
+
+    async def _keep_finished(self, job_id: str) -> int:
+        """After a failed download: remove the tracks it left unfinished
+        (staging only; amdl cannot resume them), so that what the job offers
+        to keep is only what finished. Returns how many finished."""
+        await asyncio.to_thread(self._drop_unfinished, job_id)
+        return len(self._staged_tracks(job_id))
 
     # -- commands ----------------------------------------------------------------
     def import_anyway(self, job_id: str) -> None:

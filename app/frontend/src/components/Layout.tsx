@@ -32,8 +32,10 @@ export function accountState(status: Status | null): { tone: Tone; text: string 
   return { tone: "bad", text: "Not signed in" };
 }
 
-export function libraryState(status: Status | null): { tone: Tone; text: string } {
+/** The library's state for the sidebar; null without one (the kiosk edition). */
+export function libraryState(status: Status | null): { tone: Tone; text: string } | null {
   if (!status) return { tone: "warn", text: "Checking" };
+  if (!status.library) return null;
   return status.library.ok ? { tone: "ok", text: `${bytes(status.library.free_bytes)} free` } : { tone: "bad", text: "Unavailable" };
 }
 
@@ -100,10 +102,12 @@ export function Layout() {
             <span className="muted">Apple Music</span>
             <State {...account} />
           </NavLink>
-          <NavLink to="/settings">
-            <span className="muted">Library</span>
-            <State {...library} />
-          </NavLink>
+          {library && (
+            <NavLink to="/settings">
+              <span className="muted">Library</span>
+              <State {...library} />
+            </NavLink>
+          )}
           <div>
             <span className="muted">Connection</span>
             <State {...link} />
