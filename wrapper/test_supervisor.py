@@ -4,7 +4,7 @@
 """
 import unittest
 
-from supervisor import AuthWatch
+from supervisor import AuthWatch, redact_tokens
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
@@ -79,3 +79,10 @@ class AuthWatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RedactTest(unittest.TestCase):
+    def test_token_parts_are_left_out(self):
+        self.assertEqual(redact_tokens("[INFO ] tokens dev=eyJraWQ.x music=ApAbc)"), "[INFO ] tokens dev=… music=…)")
+        self.assertEqual(redact_tokens("[WARN ] using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)"), "[WARN ] using cached MUSIC_TOKEN (…)")
+        self.assertEqual(redact_tokens(KEY_OK.splitlines()[1]), KEY_OK.splitlines()[1])

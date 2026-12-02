@@ -56,8 +56,15 @@ LOG_LINES = 200
 SESSION_FILE = os.path.join(DATA_DIR, "MUSIC_TOKEN")
 TWOFA_FILE = os.path.join(DATA_DIR, "2fa.txt")
 CODE_RE = re.compile(r"^\d{6}$")
-# wrapper-lite logs the first characters of its tokens ("dev=eyJra... music=ApA...").
+# wrapper-lite logs the first characters of its tokens: "dev=eyJra...
+# music=ApA..." and "using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)".
 TOKEN_RE = re.compile(r"\b(dev|music)=[^\s)]+")
+CACHED_TOKEN_RE = re.compile(r"(TOKEN \()[^)]*\)")
+
+
+def redact_tokens(line: str) -> str:
+    """`line` without the parts of tokens wrapper-lite puts in its log."""
+    return CACHED_TOKEN_RE.sub(r"\1…)", TOKEN_RE.sub(r"\1=…", line))
 
 
 def ownership_problem() -> str | None:
@@ -213,7 +220,7 @@ class Supervisor:
         with self._lock:
             if self._redact:
                 line = line.replace(self._redact, "********")
-            line = TOKEN_RE.sub(r"\1=…", line)
+            line = redact_tokens(line)
             self._logs.append(line)
         print(f"[wrapper] {line}", flush=True)
 
@@ -333,7 +340,7 @@ class Supervisor:
         del password
         with self._lock:
             self._login_proc = proc
-        log(f"sign-in started for {email}")
+        log("sign-in started")  # not the Apple ID: logs are often shared
         threading.Thread(target=self._watch_login, args=(proc,), daemon=True).start()
         return 202, {"ok": True}
 
