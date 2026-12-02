@@ -38,6 +38,10 @@ services:
     expose:
       - "12340"
       - "12341"
+    # Only on its own network, shared with the app: wrapper-lite's API on
+    # 12340 has no password, so nothing else may reach it, also not a proxy
+    # or media server added to the app's network.
+    networks: [wrapper]
 
   # Calavera: web UI, API, download queue, FLAC conversion, library import.
   app:
@@ -62,6 +66,7 @@ services:
     pids_limit: 256
     depends_on:
       - wrapper
+    networks: [default, wrapper]
     environment:
       TZ: ${TZ:-UTC}
       CALAVERA_WRAPPER_URL: http://wrapper:12340
@@ -100,3 +105,7 @@ services:
 volumes:
   wrapper-session:
   control:
+
+networks:
+  default:
+  wrapper:
