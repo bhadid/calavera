@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.9.7 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.8 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -99,7 +99,9 @@ the top right) and sign in.
 
 **The UI has no login of its own.** Anyone who can reach it can queue
 downloads and start an Apple sign-in. Publish it on a trusted LAN address or on
-`127.0.0.1` behind your own reverse proxy, never on a public interface.
+`127.0.0.1` behind your own reverse proxy, never on a public interface. The
+proxy can also ask for a login
+([a login in front](docs/DEPLOYMENT.md#a-login-in-front)).
 
 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** is the complete guide: every
 `.env` setting, libraries on a network share, the host clock, reverse

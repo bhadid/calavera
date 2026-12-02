@@ -2187,6 +2187,16 @@ button.row {
   font-size: 0.8125rem;
   font-weight: 600;
 }
+.connection button {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 /* The confirmation dialog (components/Confirm.tsx), as an iOS alert. */
 .dialog {

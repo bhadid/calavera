@@ -49,11 +49,15 @@ function State({ tone, text }: { tone: Tone; text: string }) {
 const BANNER_ICON = { success: "check", error: "warning", info: "info" } as const;
 
 export function Layout() {
-  const { toasts, dismiss, jobs, status, connected, jobsLoaded } = useStore();
+  const { toasts, dismiss, jobs, status, connected, signedOut, jobsLoaded } = useStore();
   const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
   const account = accountState(status);
   const library = libraryState(status);
-  const link: { tone: Tone; text: string } = connected ? { tone: "ok", text: "Live" } : { tone: jobsLoaded ? "bad" : "warn", text: jobsLoaded ? "Reconnecting" : "Connecting" };
+  const link: { tone: Tone; text: string } = signedOut
+    ? { tone: "bad", text: "Signed out" }
+    : connected
+      ? { tone: "ok", text: "Live" }
+      : { tone: jobsLoaded ? "bad" : "warn", text: jobsLoaded ? "Reconnecting" : "Connecting" };
 
   // A reloaded page asks Apple afresh (lib/api.ts); that ends on leaving it.
   const location = useLocation();
@@ -108,10 +112,20 @@ export function Layout() {
       </aside>
 
       <main className="main">
-        {jobsLoaded && !connected && (
-          <div className="connection" role="status">
-            <Icon name="bolt" size={14} /> Connection lost. Reconnecting…
+        {signedOut ? (
+          <div className="connection" role="alert">
+            <Icon name="key" size={14} /> You were signed out.
+            <button type="button" onClick={() => window.location.reload()}>
+              Reload to sign in
+            </button>
           </div>
+        ) : (
+          jobsLoaded &&
+          !connected && (
+            <div className="connection" role="status">
+              <Icon name="bolt" size={14} /> Connection lost. Reconnecting…
+            </div>
+          )
         )}
         <div className="content">
           <Outlet />

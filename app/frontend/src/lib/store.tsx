@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, whenSignedOut } from "./api";
 import type { Job, ServerEvent, Status } from "./types";
 
 type LogListener = (line: string, ts: number) => void;
@@ -16,6 +16,8 @@ interface Store {
   status: Status | null;
   /** True while the live connection to the server is up. */
   connected: boolean;
+  /** True once a request found the sign-in in front of Calavera ended (see api.ts). */
+  signedOut: boolean;
   refreshStatus: () => void;
   /** Receive live log lines of one job. Returns an unsubscribe function. */
   onLog: (jobId: string, listener: LogListener) => () => void;
@@ -48,6 +50,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [jobsLoaded, setJobsLoaded] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const [connected, setConnected] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const logListeners = useRef(new Map<string, Set<LogListener>>());
   const nextToast = useRef(1);
@@ -64,6 +67,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
+  useEffect(() => whenSignedOut(() => setSignedOut(true)), []);
+
   const refreshStatus = useCallback(() => {
     api.status().then(setStatus).catch(() => undefined);
   }, []);
@@ -75,7 +80,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // each open stream holds one. So a tab in the background closes its stream
   // and opens it again when shown: otherwise a few open tabs use up all six,
   // and every further request waits (pages stop loading).
+  //
+  // Signed out (a login in front of Calavera ended), the stream stays closed:
+  // the browser would otherwise retry it every few seconds until a reload.
   useEffect(() => {
+    if (signedOut) return;
     let source: EventSource | null = null;
     const load = () =>
       api
@@ -94,7 +103,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setConnected(true);
         load();
       };
-      stream.onerror = () => source === stream && setConnected(false);
+      stream.onerror = () => {
+        if (source !== stream) return;
+        setConnected(false);
+        // An event stream cannot see why it failed; a plain request can.
+        api.health().catch(() => undefined);
+      };
       stream.onmessage = (message) => {
         const event = JSON.parse(message.data) as ServerEvent;
         if (event.type === "job") {
@@ -131,7 +145,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       close();
     };
-  }, [notify]);
+  }, [notify, signedOut]);
 
   // Status changes slowly, except during a sign-in.
   // An expired session changes only when the user signs in, which makes it busy.
@@ -140,10 +154,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     status?.wrapper.login.state === "awaiting_2fa" ||
     (!status?.wrapper.ready && status?.wrapper.auth.ok !== false);
   useEffect(() => {
+    if (signedOut) return;
     refreshStatus();
     const timer = window.setInterval(refreshStatus, busy ? 2000 : 15000);
     return () => window.clearInterval(timer);
-  }, [refreshStatus, busy]);
+  }, [refreshStatus, busy, signedOut]);
 
   const onLog = useCallback((jobId: string, listener: LogListener) => {
     const listeners = logListeners.current;
@@ -155,8 +170,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ jobs, jobsLoaded, status, connected, refreshStatus, onLog, notify, toasts, dismiss }),
-    [jobs, jobsLoaded, status, connected, refreshStatus, onLog, notify, toasts, dismiss],
+    () => ({ jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss }),
+    [jobs, jobsLoaded, status, connected, signedOut, refreshStatus, onLog, notify, toasts, dismiss],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
