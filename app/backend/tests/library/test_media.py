@@ -4,8 +4,8 @@ import hashlib
 import httpx
 import pytest
 
-from calavera import media
-from calavera.media import MediaServer, MediaServerError
+from calavera_library import media
+from calavera_library.media import MediaServer, MediaServerError
 
 
 class FakeSubsonic:

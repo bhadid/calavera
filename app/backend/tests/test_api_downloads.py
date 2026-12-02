@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from calavera import api
 from calavera.config import Config
+
+import editions
 from calavera.db import Database
 from calavera.jobs import FETCHED_GRACE, expired
 
@@ -39,11 +41,11 @@ def setup(tmp_path):
     song.mkdir(parents=True)
     (song / "01 Only Song.flac").write_bytes(TRACK)
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(api.create_app(config), base_url="http://localhost")
+    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 def test_an_album_comes_as_a_zip(setup):
@@ -168,13 +170,14 @@ def from_library(tmp_path, monkeypatch):
     db.insert_job(job("escape", status="done", options={}, result=[{"status": "imported", "path": "../data"}]))
     db.close()
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(api.create_app(config), base_url="http://localhost"), tmp_path / "library"
+    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost"), tmp_path / "library"
 
 
+@pytest.mark.library
 def test_an_album_in_the_library_comes_from_there(from_library):
     http, lib = from_library
     before = sorted(p.name for p in (lib / "The Artist" / "The Album").iterdir())
@@ -188,6 +191,7 @@ def test_an_album_in_the_library_comes_from_there(from_library):
     assert sorted(p.name for p in (lib / "The Artist" / "The Album").iterdir()) == before
 
 
+@pytest.mark.library
 def test_a_song_in_the_library_comes_as_its_file(from_library):
     http, _ = from_library
     r = http.get("/api/jobs/song/download")
@@ -195,6 +199,7 @@ def test_a_song_in_the_library_comes_as_its_file(from_library):
     assert "filename*=UTF-8''Guest%20-%20Second.flac" in r.headers["content-disposition"]
 
 
+@pytest.mark.library
 def test_a_folder_gone_from_the_library_or_outside_it_is_not_sent(from_library):
     http, _ = from_library
     assert http.get("/api/jobs/moved/download").status_code == 410

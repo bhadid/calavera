@@ -38,11 +38,13 @@ wrapper/
   Dockerfile              builds wrapper-lite from source at a pinned commit; runs as user 10001
   supervisor.py           process supervisor + sign-in control API (stdlib only)
 app/
-  Dockerfile              frontend build, amdl download (pinned), tests, runtime image
+  Dockerfile              frontend build, amdl download (pinned), tests, and the
+                          two images: full (default) and kiosk
   backend/
     requirements.in       direct dependencies; requirements.txt is the generated lock
-    calavera/
-      __main__.py         starts uvicorn
+    calavera/             the core: everything but the music library
+      __main__.py         starts the kiosk edition (no library)
+      server.py           runs uvicorn, for both entry points
       config.py           deployment facts from the environment
       settings.py         user-changeable settings (one pydantic model)
       db.py               SQLite: jobs, job logs, key/value
@@ -52,13 +54,22 @@ app/
       wrapper.py          client for wrapper-lite and the supervisor
       amdl.py             amdl config, process runner, output parser
       audio.py            probing, FLAC conversion and verification, tag clean-up
-      library.py          the never-overwrite library import and merge
+      naming.py           folder and file names as amdl writes them, track keys
       plan.py             which tracks of an album to download (pure functions)
-      jobs.py             queue, worker and the pipeline
-      media.py            media-server scans after an import (Subsonic API)
+      jobs.py             queue, worker and the pipeline, delivering to the device
       bundle.py           the ZIP of a download for the device, made while it is sent
+      extension.py        what the core asks of the library (a Protocol)
       api.py              HTTP routes, events, static files, request guard
-    tests/                pytest; runs in the Dockerfile's `test` stage
+    calavera_library/     the music library; not in the kiosk image
+      __main__.py         starts the full edition: the core with the library
+      config.py           the library folder and media server, from the environment
+      settings.py         the library's settings (keep_files_days, scan_after_import)
+      folders.py          the never-overwrite library import and merge
+      jobs.py             LibraryJobs: the job manager, importing into the library
+      media.py            media-server scans after an import (Subsonic API)
+      extension.py        the library's routes, status, marks and downloads
+    tests/                pytest; runs in the Dockerfile's `test` and `test-kiosk`
+                          stages; tests/library/ only in the first
   frontend/
     src/
       main.tsx, App.tsx   entry and routes
@@ -76,9 +87,30 @@ app/
       styles.css          design tokens and all styles
 ```
 
+## Two editions
+
+The backend is two packages. `calavera` is the core: search, the queue,
+download, verify, convert, and delivery to the user's device. Its
+`JobManager` has destination hooks that do nothing for the device.
+`calavera_library` is the music library: `LibraryJobs` extends the job
+manager through those hooks, and `LibraryExtension` (the shape is
+`calavera/extension.py`) adds the library's routes, its part of
+`/api/status`, the "in library" marks on catalogue answers and downloads
+straight from the library. `create_app(library=...)` takes it; without it the
+app is the kiosk edition.
+
+The core never imports `calavera_library`. The Dockerfile's `test-kiosk`
+stage proves it: the core's tests run there without the library package
+(`CALAVERA_TEST_EDITION=kiosk`; tests marked `library` are skipped, and
+`tests/library/` is not collected). The `kiosk` image does not contain the
+package at all, and each image has its own explicit entry point
+(`python -m calavera`, `python -m calavera_library`) rather than "use the
+library if it imports".
+
 ## The job pipeline
 
-`JobManager._run` in `jobs.py`, one job at a time:
+`JobManager._run` in `jobs.py`, one job at a time; the library parts are in
+`calavera_library/jobs.py`:
 
 1. **Preflight.** Fails early, before any download, if the wrapper is not
    signed in or the library is unusable.
@@ -104,8 +136,8 @@ app/
    normalised, sample rate and bit depth must match the source, and the
    decoded audio of both files must have the same MD5. Only then is the `.m4a`
    deleted.
-6. **Import.** `library.import_album` applies the library rules; in merge
-   mode `library.merge_album` adds only missing tracks to an existing folder,
+6. **Import.** `folders.import_album` applies the library rules; in merge
+   mode `folders.merge_album` adds only missing tracks to an existing folder,
    and nothing if the folder's files carry another barcode than the new ones
    (another edition under the same title). Planning makes the same check
    against Apple's barcode for the album, so such a job does not download.
@@ -118,8 +150,8 @@ app/
    never follows symlinks, removes only entries whose receipt (device,
    inode, and for files size and modification time) it took when it created
    them, and removes folders only with `rmdir`, so only when empty.
-   `tests/test_library_safety.py` checks these rules, and checks the source
-   for deleting or renaming calls anywhere else in `library.py`. A library
+   `tests/library/test_folders_safety.py` checks these rules, and checks the
+   source for deleting or renaming calls anywhere else in `folders.py`. A library
    spread over several file systems (mergerfs, for one) may refuse the
    rename or link out of the workspace; the import then falls back to a
    hidden folder or file next to the album, which it never deletes.
@@ -455,7 +487,7 @@ to date (`scripts/favicon.mjs` writes it).
 
 | To add… | Touch |
 |---|---|
-| a setting | `settings.py` (field + default), where it is used, `pages/Settings.tsx`, `lib/types.ts` |
+| a setting | `settings.py` (field + default; a library one in `calavera_library/settings.py`), where it is used, `pages/Settings.tsx`, `lib/types.ts` |
 | a pipeline stage | a method in `jobs.py`, called from `_run`; a label in `STAGE` in `pages/Queue.tsx` |
 | a link type (e.g. playlists) | `urls.py` (`SUPPORTED_KINDS`), `JobManager._collect` (folder layout), `_describe` |
 | an API endpoint | `api.py`, `lib/api.ts`, `lib/types.ts` |

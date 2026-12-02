@@ -2,44 +2,39 @@
 
 One job runs at a time:
 
-    plan  ->  download (amdl)  ->  verify  ->  convert to FLAC  ->  import
+    plan  ->  download (amdl)  ->  verify  ->  convert to FLAC  ->  deliver
 
 Each stage is a method on `JobManager`; to add a stage, add a method and call
-it from `_run`. After an import, the media server (if one is set up and
-`scan_after_import` is on) is asked to scan the library; that runs on its
-own and never holds up the queue or fails a job (see media.py).
+it from `_run`. Delivering means keeping the files for the user's device.
+With the music library installed (calavera_library), `LibraryJobs` extends
+this class: it overrides the destination hooks below to check, plan for and
+import into the library. This module never imports it.
 
 Job statuses
     queued       waiting for its turn
     running      in the pipeline (see `stage`)
-    done         what the job set out to get is in the library
     ready        downloaded for the user's device; the files wait in staging
                  until they are fetched, discarded or expire
-    skipped      the library already had it; nothing was changed
     failed       something went wrong (see `error`); files may remain in staging
     canceled     stopped by the user
     interrupted  Calavera restarted while the job was running
+    done, skipped  only with the library (see calavera_library/jobs.py)
 
 Job options (stored with the job)
     track_ids  list of song ids: download only these songs of the album
     merge      add tracks to an album folder that already exists
     resume     skip the download and continue with the files in staging
-    destination  "device": end as `ready` instead of importing; the library
-               is not consulted. Absent: the library.
+    destination  "device": end as `ready`. Absent: the library.
 
 What a job downloads is decided in `_plan`: songs Apple does not offer are
 left out up front (that is expected, not a failure), and so are tracks the
 library already has when merging.
 
-Staging: each job owns `<staging>/<job id>/`. It is deleted when the job ends
-`done`, and kept otherwise so the files can be inspected or imported after
-all, until the job is retried or removed. A `ready` job's files are deleted
-`keep_ready_hours` after it finished, or with `delete_after_download`
+Staging: each job owns `<staging>/<job id>/`. A `ready` job's files are
+deleted `keep_ready_hours` after it finished, or with `delete_after_download`
 `FETCHED_GRACE` seconds after the browser got all of them (see `expired`).
-The files of `failed`, `interrupted` and `skipped` jobs are deleted
-`keep_files_days` after they finished (see `stale_files`). Before a download,
-the job's size is estimated and checked against the free space in staging
-and the library (see space.py).
+Before a download, the job's size is estimated and checked against the free
+space in staging, and in the destination (see space.py).
 """
 from __future__ import annotations
 
@@ -53,11 +48,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import amdl, audio, library, space, urls
+from . import amdl, audio, space, urls
 from .catalog import Catalog, CatalogError
 from .config import Config
 from .db import Database
-from .media import MediaServer
 from .plan import Plan, make_plan
 from .settings import Settings
 from .wrapper import WrapperClient
@@ -67,10 +61,6 @@ SWEEP_SECONDS = 120  # how often expired downloads are looked for
 # A download sent completely is kept this much longer: time to download it
 # again if saving failed, or to fetch it on another device.
 FETCHED_GRACE = 600
-DESTINATIONS = ("library", "device")
-# Finished jobs whose staging files are kept for a while (see stale_files);
-# `ready` has rules of its own.
-KEEPS_FILES = ("failed", "interrupted", "skipped")
 _JOB_ID = re.compile(r"^[0-9a-f]{12}$")  # see enqueue
 
 
@@ -82,7 +72,7 @@ class Canceled(Exception):
     pass
 
 
-class _Finished(Exception):
+class Finished(Exception):
     """Raised by a stage that has already put the job into its final state."""
 
 
@@ -110,15 +100,6 @@ def expired(jobs: list[dict[str, Any]], now: float, hours: int, after_download: 
         elif j.get("finished_at") and now - j["finished_at"] >= hours * 3600:
             due.append((j["id"], "time"))
     return due
-
-
-def stale_files(jobs: list[dict[str, Any]], now: float, days: int) -> list[str]:
-    """Finished jobs whose kept staging files are due for deletion: those of
-    KEEPS_FILES that finished `days` ago or longer."""
-    return [
-        j["id"] for j in jobs
-        if j["status"] in KEEPS_FILES and j.get("finished_at") and now - j["finished_at"] >= days * 86400
-    ]
 
 
 def kept_note(finished: int) -> str:
@@ -156,6 +137,9 @@ class StagedAlbum:
 
 
 class JobManager:
+    # Where a job may deliver its files; LibraryJobs adds "library".
+    destinations: tuple[str, ...] = ("device",)
+
     def __init__(
         self,
         config: Config,
@@ -163,14 +147,12 @@ class JobManager:
         catalog: Catalog,
         wrapper: WrapperClient,
         get_settings: Callable[[], Settings],
-        media: MediaServer | None = None,
     ) -> None:
         self._config = config
         self._db = db
         self._catalog = catalog
         self._wrapper = wrapper
         self._get_settings = get_settings
-        self._media = media
         self._subscribers: set[asyncio.Queue] = set()
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -213,17 +195,6 @@ class JobManager:
                     else f"The files were kept {_plural(hours, 'hour')} and are now removed."
                 ) + " Retry to download again.")
                 self._update(job_id)
-        days = settings.keep_files_days
-        for job_id in stale_files(self._db.list_jobs(list(KEEPS_FILES)), now or time.time(), days):
-            if self.staging_dir(job_id).exists():
-                shutil.rmtree(self.staging_dir(job_id), ignore_errors=True)
-                job = self._db.get_job(job_id)
-                again = (
-                    " Add missing tracks downloads what the album folder lacks."
-                    if job and job["status"] == "skipped" and job["kind"] == "album" else " Retry to download again."
-                )
-                self._log(job_id, f"The downloaded files were kept {_plural(days, 'day')} and are now removed.{again}")
-                self._update(job_id)
         self._remove_orphans()
 
     def _remove_orphans(self) -> None:
@@ -238,25 +209,6 @@ class JobManager:
         for entry in entries:
             if entry.is_dir(follow_symlinks=False) and _JOB_ID.match(entry.name) and entry.name not in known:
                 shutil.rmtree(entry.path, ignore_errors=True)
-
-    def kept_files(self) -> tuple[int, int]:
-        """Bytes and number of finished jobs, other than `ready` ones, that keep
-        files in staging."""
-        sizes = [
-            space.folder_size(self.staging_dir(j["id"]))
-            for j in self._db.list_jobs(list(KEEPS_FILES)) if self.staging_dir(j["id"]).exists()
-        ]
-        return sum(sizes), len(sizes)
-
-    def discard_kept(self) -> int:
-        """Discard the files of every finished job except `ready` ones (those
-        are downloads waiting for a device). Returns how many jobs had files."""
-        count = 0
-        for job in self._db.list_jobs(list(KEEPS_FILES)):
-            if self.staging_dir(job["id"]).exists():
-                self.discard_files(job["id"])
-                count += 1
-        return count
 
     def fetched(self, job_id: str) -> None:
         """The browser got all of a ready job's files."""
@@ -317,11 +269,6 @@ class JobManager:
         self._db.append_log(job_id, line)
         self._publish({"type": "log", "id": job_id, "line": line, "ts": time.time()})
 
-    def _log_if_kept(self, job_id: str, line: str) -> None:
-        """For lines that may come after the job was removed (a media scan)."""
-        if self._db.get_job(job_id):
-            self._log(job_id, line)
-
     # -- queries -----------------------------------------------------------------
     def staging_dir(self, job_id: str) -> Path:
         return self._config.staging_dir / job_id
@@ -358,11 +305,12 @@ class JobManager:
         return self._db.get_logs(job_id)
 
     # -- commands ----------------------------------------------------------------
-    def enqueue(self, raw_url: str, track_ids: list[str] | None = None, destination: str = "library") -> dict[str, Any]:
+    def enqueue(self, raw_url: str, track_ids: list[str] | None = None, destination: str = "device") -> dict[str, Any]:
         """Add a job. `track_ids` limits an album job to those songs;
-        `destination` "device" keeps the files for the browser instead of
-        importing them. Raises urls.UnsupportedUrl or JobError (duplicate)."""
-        if destination not in DESTINATIONS:
+        `destination` "device" keeps the files for the browser, "library"
+        (with LibraryJobs) imports them. Raises urls.UnsupportedUrl or
+        JobError (duplicate, or a destination this edition does not have)."""
+        if destination not in self.destinations:
             raise JobError(f"Unknown destination {destination!r}.")
         parsed = urls.parse(raw_url)
         options: dict[str, Any] = {}
@@ -442,24 +390,6 @@ class JobManager:
         self.discard_files(job_id)
         self._requeue(job_id, {**job["options"], "resume": False}, "Retried")
 
-    def import_anyway(self, job_id: str) -> None:
-        """Import what a finished job has, or can still get, adding to an
-        existing album folder where needed.
-
-        With files in staging (a download that failed part-way, or one that
-        found the album folder taken) those files are used and nothing is
-        downloaded. Without files, the job runs again in merge mode and
-        downloads only the tracks the library lacks.
-        """
-        job = self._db.get_job(job_id)
-        if not job or job["status"] in ACTIVE:
-            raise JobError("Only a finished job can be imported.")
-        resume = bool(self._staged_tracks(job_id))
-        if not resume:
-            self.discard_files(job_id)
-        options = {k: v for k, v in job["options"].items() if k != "destination"}
-        self._requeue(job_id, {**options, "merge": True, "resume": resume}, "Run again to import")
-
     def remove(self, job_id: str) -> None:
         job = self._db.get_job(job_id)
         if not job:
@@ -490,7 +420,7 @@ class JobManager:
             self._current, self._cancel_requested = job["id"], False
             try:
                 await self._run(job)
-            except _Finished:
+            except Finished:
                 pass
             except Canceled:
                 shutil.rmtree(self.staging_dir(job["id"]), ignore_errors=True)
@@ -526,15 +456,12 @@ class JobManager:
         plan: Plan | None = None
         device = for_device(job)
         if options.get("resume") and self._staged_tracks(job_id):
-            if not device:
-                await self._check_library()
+            await self._check_destination(job)
             self._log(job_id, "Continuing with the files already downloaded; nothing is downloaded again.")
             await asyncio.to_thread(self._drop_unfinished, job_id)
-            if not device:
-                staged = await asyncio.to_thread(space.folder_size, job_dir)
-                self._check_library_space(staged, "these tracks")
+            await self._check_room_for_staged(job, job_dir)
         else:
-            await self._preflight(check_library=not device)
+            await self._preflight(job)
             plan = await self._plan(job)
             await self._check_space(job, plan, settings)
             shutil.rmtree(job_dir, ignore_errors=True)
@@ -564,42 +491,47 @@ class JobManager:
                 self._log(job_id, f"✔ {artist} / {album}: {_plural(r['tracks'], 'track')} ready to download.")
             self._finish(job_id, "ready", progress=1, result=results, detail=plan.note() if plan else "")
             return
+        await self._deliver(job, albums, quality, plan)
 
-        merge = bool(options.get("merge"))
-        results = await self._import(job_id, albums, quality, merge, plan)
-        statuses = {r["status"] for r in results}
-        # Read now, not at the job's start: the switch may have changed meanwhile.
-        if "imported" in statuses and self._media and self._get_settings().scan_after_import:
-            self._media.request_scan(lambda line: self._log_if_kept(job_id, line))
-        if "failed" in statuses:
-            failed = next(r for r in results if r["status"] == "failed")
-            self._finish(job_id, "failed", result=results, error=failed["message"])
-        elif "imported" in statuses:
-            shutil.rmtree(job_dir, ignore_errors=True)
-            self._finish(job_id, "done", progress=1, result=results, detail=plan.note() if plan else "")
-        elif merge:
-            # In merge mode "exists" means every one of these tracks is in the
-            # library already, so the staged copies have served their purpose.
-            shutil.rmtree(job_dir, ignore_errors=True)
-            self._finish(job_id, "skipped", progress=1, result=results, detail="Every track is already in the library.")
-        else:
-            self._finish(
-                job_id, "skipped", progress=1, result=results,
-                detail="Already in the library. The downloaded files are kept in staging until you add or discard them.",
-            )
+    # -- destination hooks ------------------------------------------------------
+    # The device needs none of these. LibraryJobs (calavera_library/jobs.py)
+    # overrides them for jobs going to the library; each one leaves jobs for
+    # the device alone.
+    async def _check_destination(self, job: dict[str, Any]) -> None:
+        """Before downloading, or continuing with staged files: raise
+        JobError if the job's destination cannot take it."""
+
+    async def _check_room_for_staged(self, job: dict[str, Any], job_dir: Path) -> None:
+        """Before continuing with staged files: raise JobError if they will
+        not fit at the destination."""
+
+    def _shares_disk(self, job: dict[str, Any]) -> str | None:
+        """What else the job fills on the disk that holds staging, e.g. "the
+        library", or None."""
+        return None
+
+    def _check_room(self, job: dict[str, Any], needed: int, what: str) -> None:
+        """Raise JobError if the destination, on a disk of its own, has not
+        `needed` bytes free."""
+
+    async def _existing(self, job: dict[str, Any], album: dict[str, Any]) -> tuple[str | None, set[str] | None]:
+        """What the destination has of the album already: its folder, and the
+        keys of the tracks in it (see naming.track_key), or None and None.
+        May end the job (raises Finished) or fail it (JobError)."""
+        return None, None
+
+    async def _deliver(
+        self, job: dict[str, Any], albums: list[tuple[str, str, Path]], quality: list[tuple[int, int]], plan: Plan | None,
+    ) -> None:
+        """Deliver a job that is not for the device, and finish it."""
+        raise JobError(f"Unknown destination {job['options'].get('destination', 'library')!r}.")
 
     # -- stages ------------------------------------------------------------------
-    async def _check_library(self) -> None:
-        problem = await asyncio.to_thread(library.library_problem, self._config.library_dir, self._config.staging_dir)
-        if problem:
-            raise JobError(problem)
-
-    async def _preflight(self, check_library: bool = True) -> None:
+    async def _preflight(self, job: dict[str, Any]) -> None:
         """Fail before downloading anything if the job cannot succeed."""
         if not await self._wrapper.regions():
             raise JobError("Not signed in to Apple Music, or the wrapper is not running. Open Account to sign in.")
-        if check_library:
-            await self._check_library()
+        await self._check_destination(job)
         self._config.staging_dir.mkdir(parents=True, exist_ok=True)
 
     async def _estimate(self, job: dict[str, Any], plan: Plan | None, settings: Settings) -> space.Estimate:
@@ -624,21 +556,20 @@ class JobManager:
         return space.estimate(durations, space.assumed_quality(cap, hires or not durations, listed), settings.cover_size)
 
     async def _check_space(self, job: dict[str, Any], plan: Plan | None, settings: Settings) -> None:
-        """Fail before downloading if the job will not fit in staging, or in
-        the library it is going to."""
+        """Fail before downloading if the job will not fit in staging, or at
+        the destination it is going to."""
         estimate = await self._estimate(job, plan, settings)
-        device = for_device(job)
         what = "this song" if job["kind"] == "song" else (
             "this album" if plan is None or plan.whole_album else f"these {len(plan.wanted)} songs"
             if len(plan.wanted) > 1 else "this song"
         )
         staging = self._config.staging_dir
-        shared = not device and space.same_disk(staging, self._config.library_dir)
+        shared = self._shares_disk(job)
         needed = estimate.staging + (estimate.library if shared else 0)
         free = shutil.disk_usage(staging).free
         self._log(job["id"], f"About {space.fmt_bytes(needed)} needed in staging, {space.fmt_bytes(free)} free.")
         if free < needed:
-            where = "on the disk that holds staging and the library" if shared else "in the staging folder"
+            where = f"on the disk that holds staging and {shared}" if shared else "in the staging folder"
             message = f"Not enough space {where}: {what} needs about {space.fmt_bytes(needed)}, {space.fmt_bytes(free)} is free."
             held, jobs = await asyncio.to_thread(self._held_by_others, job["id"])
             if held:
@@ -647,8 +578,8 @@ class JobManager:
                     " in the Queue or in Settings, or wait until they are removed automatically."
                 )
             raise JobError(message)
-        if not device and not shared:
-            self._check_library_space(estimate.library, what)
+        if not shared:
+            self._check_room(job, estimate.library, what)
 
     def _held_by_others(self, job_id: str) -> tuple[int, int]:
         """Bytes and number of other jobs that keep files in staging, `ready` ones included."""
@@ -657,17 +588,6 @@ class JobManager:
             for j in self._db.list_jobs() if j["id"] != job_id and self.staging_dir(j["id"]).exists()
         ]
         return sum(sizes), len(sizes)
-
-    def _check_library_space(self, needed: int, what: str) -> None:
-        try:
-            free = shutil.disk_usage(self._config.library_dir).free
-        except OSError:
-            return  # unreadable: _check_library reports that
-        if free < needed:
-            raise JobError(
-                f"Not enough space in the library: {what} needs about {space.fmt_bytes(needed)}, "
-                f"{space.fmt_bytes(free)} is free."
-            )
 
     async def _plan(self, job: dict[str, Any]) -> Plan | None:
         """Decide which tracks to download. Returns None when the catalogue
@@ -692,26 +612,7 @@ class JobManager:
                 artwork_colors=album.get("colors"),
             )
 
-        if for_device(job):
-            existing = None
-        else:
-            existing = await asyncio.to_thread(library.find_album, self._config.library_dir, album["artist"], album["name"])
-        merge = bool(options.get("merge"))
-        if existing and not merge:
-            # A plain album download never touches an album folder that exists.
-            self._log(job_id, f"⏭ The library already has '{existing}'. Nothing was downloaded.")
-            self._finish(
-                job_id, "skipped", progress=1, detail="Already in the library.",
-                result=[{"status": "exists", "path": existing, "message": "Already in the library."}],
-            )
-            raise _Finished()
-
-        if existing and album.get("upc"):
-            # Adding to a folder that holds another edition would mix the two.
-            found = await asyncio.to_thread(library.folder_barcode, self._config.library_dir / existing)
-            if found and not library.same_barcode(found, album["upc"]):
-                raise JobError(library.other_edition_message(existing).replace("Nothing was added to it.", "Nothing was downloaded."))
-        present = await asyncio.to_thread(library.track_keys, self._config.library_dir / existing) if existing else None
+        existing, present = await self._existing(job, album)
         plan = make_plan(album["tracks"], options.get("track_ids"), present)
         for track in plan.unavailable:
             self._log(job_id, f"– Not available on Apple Music: {track['track_number']:02d}. {track['name']}")
@@ -725,7 +626,7 @@ class JobManager:
                 job_id, "skipped", progress=1, detail="Every available song is already in the library.",
                 result=[{"status": "exists", "path": existing or "", "message": plan.note()}],
             )
-            raise _Finished()
+            raise Finished()
         raise JobError(
             "None of these songs is available on Apple Music." if options.get("track_ids")
             else "No song of this album is available on Apple Music."
@@ -860,22 +761,3 @@ class JobManager:
             "album_tracks": plan.album_tracks if known else 0,
             "unavailable": len(plan.unavailable) if known else 0,
         }
-
-    async def _import(
-        self, job_id: str, albums: list[tuple[str, str, Path]], quality: list[tuple[int, int]],
-        merge: bool, plan: Plan | None,
-    ) -> list[dict[str, Any]]:
-        self._update(job_id, stage="importing", progress=0.95, detail="Copying to the library")
-        importer = library.merge_album if merge else library.import_album
-        results = []
-        for artist, album, path in albums:
-            self._check_cancel()
-            result = self._describe_result(path, quality, plan, len(albums))
-            outcome = await asyncio.to_thread(importer, path, self._config.library_dir, artist, album)
-            result.update(status=outcome.status, message=outcome.message, path=outcome.path)
-            if outcome.status == "imported":
-                result["tracks"] = outcome.added
-            results.append(result)
-            mark = {"imported": "✔", "exists": "⏭", "failed": "✖"}[outcome.status]
-            self._log(job_id, f"{mark} {artist} / {album}: {outcome.message}")
-        return results

@@ -3,6 +3,9 @@
 All routes live under /api and return JSON. Errors use the shape
 `{"error": "<message for the user>"}`. Live updates are pushed over
 Server-Sent Events at /api/events.
+
+With the music library (`library`, see extension.py) its routes and marks
+are added; without it, Calavera downloads to the user's device only.
 """
 from __future__ import annotations
 
@@ -22,15 +25,15 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 from pydantic import BaseModel, Field, ValidationError
 
-from . import __version__, audio, bundle, library, urls
+from . import __version__, audio, bundle, urls
 from .catalog import GROUPS, Catalog, CatalogError, NotInCatalog
 from .config import LOCAL_HOSTS, Config, host_name
 from .config import load as load_config
 from .db import Database
+from .extension import Library
 from .jobs import JobError, JobManager, StagedAlbum
-from .media import MediaServer, MediaServerError
 from .memory import ALBUM, ARTIST, QUALITY, SEARCH, STOREFRONTS, Memory
-from .plan import track_file_stem
+from .naming import folder_name
 from .settings import Settings
 from .wrapper import WrapperClient
 
@@ -80,6 +83,11 @@ class Code(BaseModel):
 def audio_type(suffix: str) -> str:
     return {".flac": "audio/flac", ".m4a": "audio/mp4", ".jpg": "image/jpeg", ".lrc": "text/plain"}.get(
         suffix.lower(), "application/octet-stream")
+
+
+def attachment(name: str) -> dict[str, str]:
+    """Headers that make the browser save a response as `name`."""
+    return {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"}
 
 
 class WhenSent(Response):
@@ -148,26 +156,33 @@ class HashedAssets(StaticFiles):
         return response
 
 
-def create_app(config: Config | None = None) -> FastAPI:
+def create_app(config: Config | None = None, library: Library | None = None) -> FastAPI:
+    """The app. `library`: the music library (calavera_library), or None
+    to download to the user's device only."""
     config = config or load_config()
     db = Database(config.db_path)
     catalog = Catalog()
     memory = Memory()
     wrapper = WrapperClient(config.wrapper_url, config.supervisor_url, config.control_token_file)
+    settings_model = library.settings_model if library else Settings
 
     def get_settings() -> Settings:
-        return Settings(**(db.get_kv(SETTINGS_KEY) or {}))
+        return settings_model(**(db.get_kv(SETTINGS_KEY) or {}))
 
-    media = MediaServer(config.subsonic_url, config.subsonic_user, config.subsonic_password)
-    jobs = JobManager(config, db, catalog, wrapper, get_settings, media)
+    if library:
+        jobs = library.make_jobs(config, db, catalog, wrapper, get_settings)
+    else:
+        jobs = JobManager(config, db, catalog, wrapper, get_settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         jobs.start()
-        media.start()
+        if library:
+            library.start()
         yield
         await jobs.stop()
-        await media.stop()
+        if library:
+            await library.stop()
         await catalog.close()
         await wrapper.close()
         db.close()
@@ -233,48 +248,22 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.get("/api/status")
     async def status():
-        problem = await asyncio.to_thread(library.library_problem, config.library_dir, config.staging_dir)
-        def usage(path, ok: bool = True) -> tuple[int | None, int | None]:
-            """Free and total bytes of the disk `path` is on; None if unknown."""
-            try:
-                du = shutil.disk_usage(path) if ok else None
-            except OSError:
-                du = None
-            return (du.free, du.total) if du else (None, None)
-
-        staging_free, staging_total = usage(config.staging_dir)
-        library_free, library_total = usage(config.library_dir, not problem)
-        kept_bytes, kept_jobs = await asyncio.to_thread(jobs.kept_files)
-        leftovers = await asyncio.to_thread(library.leftovers, config.library_dir) if not problem else 0
+        try:
+            du = shutil.disk_usage(config.staging_dir)
+            staging = {"free_bytes": du.free, "total_bytes": du.total}
+        except OSError:
+            staging = {"free_bytes": None, "total_bytes": None}
+        extra = await asyncio.to_thread(library.status) if library else {"library": None, "staging": {}}
         return {
             "version": __version__,
             "wrapper": await wrapper.status(),
-            "library": {"ok": problem is None, "problem": problem, "free_bytes": library_free, "total_bytes": library_total, "leftovers": leftovers},
-            "staging": {"free_bytes": staging_free, "total_bytes": staging_total, "kept_bytes": kept_bytes, "kept_jobs": kept_jobs},
+            "library": extra["library"],
+            "staging": {**staging, **extra["staging"]},
             "storefront": await storefront(),
         }
 
-    # -- media server ----------------------------------------------------------
-    # Set up in .env only: the UI has no login, so it never shows or takes the
-    # password.
-    @app.get("/api/media-server")
-    async def media_server():
-        return {"configured": media.configured, "url": media.url, "user": media.user, "last": media.last}
-
-    @app.post("/api/media-server/test")
-    async def media_server_test():
-        if not media.configured:
-            raise HTTPException(409, "No media server is set up.")
-        try:
-            return {"ok": True, **await media.test()}
-        except MediaServerError as e:
-            return {"ok": False, "message": str(e)}
-
-    @app.post("/api/media-server/scan")
-    async def media_server_scan():
-        if not media.request_scan():
-            raise HTTPException(409, "No media server is set up.")
-        return {"ok": True}
+    if library:
+        library.add_routes(app)
 
     # -- jobs --------------------------------------------------------------------
     @app.get("/api/jobs")
@@ -320,18 +309,6 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(409, str(e)) from e
         return {"job": jobs.get(job_id)}
 
-    @app.post("/api/jobs/{job_id}/import")
-    async def import_job(job_id: str):
-        """Import what the job has (or can still get), adding to an existing
-        album folder if there is one. Used for "Keep downloaded tracks" and
-        "Add missing tracks"."""
-        require_job(job_id)
-        try:
-            jobs.import_anyway(job_id)
-        except JobError as e:
-            raise HTTPException(409, str(e)) from e
-        return {"job": jobs.get(job_id)}
-
     @app.delete("/api/jobs/{job_id}/files")
     async def discard_job_files(job_id: str):
         require_job(job_id)
@@ -341,68 +318,21 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(409, str(e)) from e
         return {"job": jobs.get(job_id)}
 
-    @app.post("/api/staging/discard-kept")
-    async def discard_kept():
-        """Discard the files of finished jobs, except downloads waiting for a device."""
-        return {"discarded": await asyncio.to_thread(jobs.discard_kept)}
-
     # -- downloads to the user's device ------------------------------------------
     def ready_files(job_id: str) -> tuple[dict, list[StagedAlbum], list[bundle.Entry]]:
         job = require_job(job_id)
         if job["status"] != "ready":
             raise HTTPException(409, "This job has nothing to download.")
         albums = jobs.staged_albums(job_id)
-        entries = bundle.entries_for((library.folder_name(f"{a.artist} - {a.album}"), a.path) for a in albums)
+        entries = bundle.entries_for((folder_name(f"{a.artist} - {a.album}"), a.path) for a in albums)
         if not entries:
             raise HTTPException(410, "The downloaded files were removed. Retry the job to download them again.")
         return job, albums, entries
-
-    def attachment(name: str) -> dict[str, str]:
-        return {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"}
 
     def send_file(request: Request, entry: bundle.Entry, name: str, done) -> Response:
         # FileResponse answers Range requests, so an interrupted file resumes.
         response = FileResponse(entry.path, headers=attachment(name), media_type=audio_type(entry.path.suffix))
         return WhenSent(response, done) if reaches_end(request.headers.get("range"), entry.size) else response
-
-    def library_folders(job: dict) -> list[tuple[str, Path]]:
-        """The library folders a finished job put its album in (or found it
-        in), as (name for the download, folder). Only folders inside the
-        library; ones moved or renamed since are left out."""
-        root = config.library_dir.resolve()
-        found = []
-        for r in job["result"]:
-            if r.get("status") not in ("imported", "exists") or not r.get("path"):
-                continue
-            folder = (root / r["path"]).resolve()
-            if folder.is_relative_to(root) and folder != root and folder.is_dir():
-                found.append((library.folder_name(" - ".join(Path(r["path"]).parts)), folder))
-        return found
-
-    async def download_from_library(job: dict) -> Response:
-        """A job whose album is in the library, straight from there: Apple
-        and staging are not involved, and the library is only read."""
-        folders = await asyncio.to_thread(library_folders, job)
-        if not folders:
-            raise HTTPException(410, "The album's folder is no longer in the library.")
-        if job["kind"] == "song":
-            try:
-                song = await catalog.song(job["storefront"], job["apple_id"], get_settings().language)
-            except CatalogError as e:
-                raise HTTPException(502, str(e)) from e
-            key = library.stem_key(track_file_stem(song))
-            for _name, folder in folders:
-                for path in sorted(folder.iterdir()):
-                    if path.suffix.lower() in audio.AUDIO_EXTS and library.track_key(path.name) == key:
-                        name = library.folder_name(f"{song['artist']} - {song['name']}") + path.suffix
-                        return FileResponse(path, headers=attachment(name), media_type=audio_type(path.suffix))
-            raise HTTPException(410, "The song's file is no longer in the library.")
-        entries = await asyncio.to_thread(bundle.entries_for, folders)
-        name = folders[0][0] if len(folders) == 1 else library.folder_name(job["title"] or "Calavera")
-        return StreamingResponse(
-            bundle.zip_stream(entries), media_type="application/zip",
-            headers={**attachment(f"{name}.zip"), "Content-Length": str(bundle.zip_size(entries))},
-        )
 
     @app.get("/api/jobs/{job_id}/download")
     async def download_job(job_id: str, request: Request):
@@ -410,19 +340,19 @@ def create_app(config: Config | None = None) -> FastAPI:
         a ZIP made while it is sent. From staging for a job that is ready,
         from the library for one whose album is there."""
         job = require_job(job_id)
-        if job["status"] in ("done", "skipped"):
-            return await download_from_library(job)
+        if job["status"] in ("done", "skipped") and library:
+            return await library.download(job)
         job, albums, entries = await asyncio.to_thread(ready_files, job_id)
         tracks = [e for e in entries if e.path.suffix.lower() in audio.AUDIO_EXTS]
         if len(tracks) == 1:
             track = tracks[0]
             title = re.sub(r"^\d+[-. ]*\s*", "", track.path.stem) or track.path.stem
-            name = library.folder_name(f"{track.path.parent.parent.name} - {title}") + track.path.suffix
+            name = folder_name(f"{track.path.parent.parent.name} - {title}") + track.path.suffix
             return send_file(request, track, name, lambda: jobs.fetched(job_id))
         if len(albums) == 1:
-            name = library.folder_name(f"{albums[0].artist} - {albums[0].album}")
+            name = folder_name(f"{albums[0].artist} - {albums[0].album}")
         else:
-            name = library.folder_name(job["title"] or "Calavera")
+            name = folder_name(job["title"] or "Calavera")
         return WhenSent(StreamingResponse(
             bundle.zip_stream(entries), media_type="application/zip",
             headers={**attachment(f"{name}.zip"), "Content-Length": str(bundle.zip_size(entries))},
@@ -509,20 +439,11 @@ def create_app(config: Config | None = None) -> FastAPI:
         return {"ok": True}
 
     # -- catalogue ---------------------------------------------------------------
-    def mark_owned(albums: list[dict]) -> None:
-        for album in albums:
-            album["in_library"] = library.find_album(config.library_dir, album["artist"], album["name"])
-
-    def mark_owned_songs(songs: list[dict]) -> None:
-        """`in_library`: the album folder, when it has a file of the song's
-        name (the same test the album page makes for each track)."""
-        present: dict[str, set[str]] = {}
-        for song in songs:
-            folder = library.find_album(config.library_dir, song.get("album_artist") or song["artist"], song["album"])
-            if folder and folder not in present:
-                present[folder] = library.track_keys(config.library_dir / folder)
-            owned = folder and library.stem_key(track_file_stem(song)) in present[folder]
-            song["in_library"] = folder if owned else None
+    # With the library, answers are marked with what it has; that is worked
+    # out on every request, also for answers from the memory.
+    async def mark_owned(albums: list[dict]) -> None:
+        if library:
+            await asyncio.to_thread(library.annotate_albums, albums)
 
     async def remembered(key: tuple, lifetime: float, fetch, fresh: bool) -> tuple:
         """A catalogue answer from the memory or from Apple; see memory.py.
@@ -557,24 +478,10 @@ def create_app(config: Config | None = None) -> FastAPI:
             return {"albums": [], "songs": [await catalog.song(parsed.storefront, parsed.apple_id, language)], "artists": []}
 
         results, results["stale_since"] = await remembered(("search", await storefront(), language, term), SEARCH, find, fresh)
-        await asyncio.to_thread(mark_owned, results["albums"])
-        await asyncio.to_thread(mark_owned_songs, results["songs"])
+        await mark_owned(results["albums"])
+        if library:
+            await asyncio.to_thread(library.annotate_songs, results["songs"])
         return results
-
-    def mark_owned_tracks(album: dict) -> None:
-        album["library_path"] = library.album_path(config.library_dir, album["artist"], album["name"])
-        folder = album.get("in_library")
-        # Whether the folder holds this edition of the album or another one
-        # under the same title (explicit and clean, say), by the barcode in
-        # its files' tags; None when either side has none.
-        album["edition"] = None
-        if folder and album.get("upc"):
-            found = library.folder_barcode(config.library_dir / folder)
-            if found:
-                album["edition"] = "same" if library.same_barcode(found, album["upc"]) else "other"
-        present = library.track_keys(config.library_dir / folder) if folder else set()
-        for track in album["tracks"]:
-            track["in_library"] = library.stem_key(track_file_stem(track)) in present
 
     async def album_answer(album_id: str, sf: str, fresh: bool = False) -> dict:
         """An album from the memory or from Apple, with `stale_since` and
@@ -612,8 +519,9 @@ def create_app(config: Config | None = None) -> FastAPI:
         (`library_path`, existing or not), and whether an existing folder
         holds this edition (`edition`). `sf` is the store code of the link."""
         album = await album_answer(album_id, sf, fresh)
-        await asyncio.to_thread(mark_owned, [album])
-        await asyncio.to_thread(mark_owned_tracks, album)
+        await mark_owned([album])
+        if library:
+            await asyncio.to_thread(library.annotate_album, album)
         return album
 
     @app.get("/api/catalog/albums/{album_id}/cover/{file_name}")
@@ -629,7 +537,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(404, str(e)) from e
         except CatalogError as e:
             raise HTTPException(502, str(e)) from e
-        name = library.folder_name(f"{album['artist']} - {album['name']}") + ".jpg"
+        name = folder_name(f"{album['artist']} - {album['name']}") + ".jpg"
         return Response(image, media_type=kind, headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}",
             "Cache-Control": "private, max-age=86400",
@@ -654,7 +562,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         artist, artist["stale_since"] = await remembered(
             ("artist", store, language, artist_id), ARTIST, lambda: catalog.artist(store, artist_id, language), fresh
         )
-        await asyncio.to_thread(mark_owned, [a for shelf in artist["shelves"] for a in shelf["items"]])
+        await mark_owned([a for shelf in artist["shelves"] for a in shelf["items"]])
         return artist
 
     @app.get("/api/catalog/artists/{artist_id}/groups/{group}")
@@ -669,7 +577,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             ("artist-group", store, language, artist_id, group, offset), ARTIST,
             lambda: catalog.artist_group(store, artist_id, group, offset, language), fresh,
         )
-        await asyncio.to_thread(mark_owned, page["items"])
+        await mark_owned(page["items"])
         return page
 
     async def outside_grouping(store: str, artist_id: str, fresh: bool = False) -> tuple:
@@ -689,7 +597,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         each with the `group` it belongs to. Takes a few requests: every page
         of the full list and of the grouping."""
         answer, answer["stale_since"] = await outside_grouping(await storefront(), artist_id, fresh)
-        await asyncio.to_thread(mark_owned, answer["items"])
+        await mark_owned(answer["items"])
         return answer
 
     # -- frontend ----------------------------------------------------------------

@@ -5,6 +5,8 @@ from fastapi.testclient import TestClient
 
 from calavera import api
 from calavera.config import Config
+
+import editions
 from calavera.db import Database
 from calavera.jobs import failure_reason
 
@@ -42,12 +44,12 @@ def test_retry_keeps_the_log_of_the_earlier_run(tmp_path):
     db.append_log("song", KEY_FAILURE)
     db.close()
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
     # Without `with`, the worker does not start: the job stays queued.
-    client = TestClient(api.create_app(config), base_url="http://localhost")
+    client = TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
     assert client.post("/api/jobs/song/retry").status_code < 300
     r = client.get("/api/jobs/song").json()
     assert r["job"]["status"] == "queued"

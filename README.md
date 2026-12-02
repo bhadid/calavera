@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.9.8 https://github.com/bhadid/calavera.git
+git clone --branch v0.10.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env

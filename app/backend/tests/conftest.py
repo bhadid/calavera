@@ -3,6 +3,25 @@ from pathlib import Path
 
 import pytest
 
+from editions import FULL
+
+# The kiosk edition has no music library: its tests are not even collected,
+# and tests elsewhere marked `library` are skipped.
+collect_ignore = [] if FULL else ["library"]
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "library: needs the music library (the full edition)")
+
+
+def pytest_collection_modifyitems(config, items):
+    if FULL:
+        return
+    skip = pytest.mark.skip(reason="the kiosk edition has no music library")
+    for item in items:
+        if item.get_closest_marker("library"):
+            item.add_marker(skip)
+
 
 @pytest.fixture
 def make_track():

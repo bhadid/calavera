@@ -6,16 +6,18 @@ from calavera import api
 from calavera import config as config_module
 from calavera.config import Config
 
+import editions
+
 
 def make(tmp_path, **extra):
     for name in ("data", "staging", "library/Someone"):
         (tmp_path / name).mkdir(parents=True, exist_ok=True)
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", **extra,
     )
-    return TestClient(api.create_app(config), base_url="http://localhost")
+    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 @pytest.mark.parametrize("header,host", [

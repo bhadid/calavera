@@ -41,8 +41,11 @@ services:
 
   # Calavera: web UI, API, download queue, FLAC conversion, library import.
   app:
-    # The pinned amdl release is set in app/Dockerfile.
-    build: ./app
+    # The pinned amdl release is set in app/Dockerfile. `full`: with the music
+    # library; see app/Dockerfile for the kiosk edition.
+    build:
+      context: ./app
+      target: full
     image: calavera-app:local
     init: true
     restart: unless-stopped

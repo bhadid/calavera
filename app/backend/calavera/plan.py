@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import library
+from .naming import folder_name, stem_key
 
 
 def track_file_stem(track: dict) -> str:
     """The file name (without extension) the downloader gives a track."""
-    return f"{track['track_number']:02d}. {library.folder_name(track['name'])}"
+    return f"{track['track_number']:02d}. {folder_name(track['name'])}"
 
 
 @dataclass
@@ -45,8 +45,9 @@ class Plan:
 
 
 def make_plan(tracks: list[dict], selected_ids: list[str] | None, present_keys: set[str] | None) -> Plan:
-    """`selected_ids` None means the whole album. `present_keys` (see
-    library.track_keys) None means: do not look at the library."""
+    """`selected_ids` None means the whole album. `present_keys` (the
+    music library's track keys, see naming.track_key) None means: there is
+    no library to look at."""
     plan = Plan(album_tracks=len(tracks))
     selection = None if selected_ids is None else set(selected_ids)
     for track in tracks:
@@ -54,7 +55,7 @@ def make_plan(tracks: list[dict], selected_ids: list[str] | None, present_keys: 
             continue
         if not track["available"]:
             plan.unavailable.append(track)
-        elif present_keys is not None and library.stem_key(track_file_stem(track)) in present_keys:
+        elif present_keys is not None and stem_key(track_file_stem(track)) in present_keys:
             plan.owned.append(track)
         else:
             plan.wanted.append(track)

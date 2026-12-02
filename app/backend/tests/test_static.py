@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 from calavera import api
 from calavera.config import Config
 
+import editions
+
 IMMUTABLE = "public, max-age=31536000, immutable"
 
 
@@ -14,11 +16,11 @@ def make(tmp_path):
     (tmp_path / "static/robots.txt").write_text("User-agent: *")
     (tmp_path / "static/assets/theme-0a1b2c3d.js").write_text("// theme")
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "static", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(api.create_app(config), base_url="http://localhost")
+    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 def test_hashed_assets_are_kept_for_good(tmp_path):

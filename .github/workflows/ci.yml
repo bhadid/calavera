@@ -1,5 +1,6 @@
-# On every push to main and every pull request: run the backend and
-# supervisor tests, build the app image (which type-checks and builds the
+# On every push to main and every pull request: run the backend tests for
+# both editions (the kiosk one without the library package) and the
+# supervisor tests, build both app images (which type-checks and builds the
 # frontend) and check the accent colours. The same commands as in docs/DEVELOPMENT.md.
 #
 # The wrapper image is not built here: it compiles wrapper-lite from source,
@@ -21,9 +22,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: Backend tests
         run: docker build --target test app
+      - name: Backend tests, kiosk edition (without calavera_library)
+        run: docker build --target test-kiosk app
       - name: Supervisor tests
         run: docker run --rm -v "$PWD/wrapper":/w:ro -w /w -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim python -m unittest -v
       - name: App image, with frontend type check and build
         run: docker build app
+      - name: Kiosk app image
+        run: docker build --target kiosk app
       - name: Accent colour check
         run: docker run --rm -v "$PWD":/w -w /w node:22-alpine node scripts/check-accent.mjs

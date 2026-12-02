@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from calavera import library
-from calavera.library import WORKSPACE, _Workspace
+from calavera_library import folders as library
+from calavera_library.folders import WORKSPACE, _Workspace
 
-from test_library import tree  # noqa: F401  (same helper)
+from test_folders import tree  # noqa: F401  (same helper)
 
 
 @pytest.fixture

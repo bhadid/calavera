@@ -1,4 +1,5 @@
-"""Space estimates, the check before a download, and expiring kept files."""
+"""Space estimates, the check before a download, and staging upkeep. The
+library's part is in library/test_library_space.py."""
 import asyncio
 import os
 import time
@@ -10,9 +11,11 @@ from calavera import space
 from calavera.catalog import CatalogError
 from calavera.config import Config
 from calavera.db import Database
-from calavera.jobs import JobError, JobManager, failure_reason, stale_files
+from calavera.jobs import JobError, failure_reason
 from calavera.plan import Plan
 from calavera.settings import Settings
+
+import editions
 
 MINUTE = 60_000
 Usage = namedtuple("Usage", "total used free")
@@ -103,12 +106,12 @@ def manager(tmp_path, catalog=None):
     for name in ("data", "staging", "library"):
         (tmp_path / name).mkdir(exist_ok=True)
     config = Config(
-        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging", library_dir=tmp_path / "library",
+        data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
     db = Database(tmp_path / "data" / "calavera.db")
-    return JobManager(config, db, catalog or FakeCatalog(), None, Settings), db
+    return editions.job_manager(config, tmp_path / "library", db, catalog or FakeCatalog()), db
 
 
 def job(kind="album", device=False, job_id="aaaaaaaaaaaa", status="queued", finished_at=None):
@@ -163,29 +166,11 @@ def test_files_kept_by_other_jobs_are_named(tmp_path, monkeypatch):
         check(jobs, job(), album_plan([4] * 10))
 
 
-def test_the_library_must_have_room_too(tmp_path, monkeypatch):
-    jobs, db = manager(tmp_path)
-    db.insert_job(job())
-    free_space(monkeypatch, staging=5 * space.GB, library=50 * space.MB)
-    with pytest.raises(JobError, match="Not enough space in the library: this album needs about"):
-        check(jobs, job(), album_plan([4] * 10))
-
-
 def test_a_device_download_ignores_the_library(tmp_path, monkeypatch):
     jobs, db = manager(tmp_path)
     db.insert_job(job(device=True))
     free_space(monkeypatch, staging=5 * space.GB, library=0)
     check(jobs, job(device=True), album_plan([4] * 10))
-
-
-def test_one_disk_for_staging_and_library_needs_both(tmp_path, monkeypatch):
-    jobs, db = manager(tmp_path)
-    db.insert_job(job())
-    plan = album_plan([4] * 10)
-    est = space.estimate([4 * MINUTE] * 10, space.Quality(24, 48_000), 3000)
-    free_space(monkeypatch, staging=est.staging + est.library // 2, same_disk=True)
-    with pytest.raises(JobError, match="on the disk that holds staging and the library"):
-        check(jobs, job(), plan)
 
 
 def test_a_song_is_measured_by_its_length(tmp_path, monkeypatch):
@@ -204,26 +189,6 @@ def test_a_song_of_unknown_length_counts_as_an_hour(tmp_path, monkeypatch):
 
 
 # -- kept files ---------------------------------------------------------------------
-def test_kept_files_expire_after_their_days():
-    now = time.time()
-    jobs = [
-        {"id": "old-failed", "status": "failed", "finished_at": now - 8 * 86400},
-        {"id": "new-failed", "status": "failed", "finished_at": now - 86400},
-        {"id": "old-skipped", "status": "skipped", "finished_at": now - 8 * 86400},
-        {"id": "old-interrupted", "status": "interrupted", "finished_at": now - 8 * 86400},
-        {"id": "old-ready", "status": "ready", "finished_at": now - 8 * 86400},
-        {"id": "old-done", "status": "done", "finished_at": now - 8 * 86400},
-    ]
-    assert stale_files(jobs, now, 7) == ["old-failed", "old-skipped", "old-interrupted"]
-
-
-def test_the_sweep_removes_expired_files_and_says_so(tmp_path):
-    jobs, db = manager(tmp_path)
-    db.insert_job(job(status="failed", finished_at=time.time() - 8 * 86400))
-    (tmp_path / "staging" / "aaaaaaaaaaaa" / "music").mkdir(parents=True)
-    jobs.sweep()
-    assert not (tmp_path / "staging" / "aaaaaaaaaaaa").exists()
-    assert "kept 7 days and are now removed" in db.get_logs("aaaaaaaaaaaa")[-1]["line"]
 
 
 def test_only_orphaned_job_folders_are_removed(tmp_path):
@@ -235,27 +200,6 @@ def test_only_orphaned_job_folders_are_removed(tmp_path):
     (staging / "dddddddddddd").write_text("a file, not a folder")
     jobs.sweep()
     assert sorted(os.listdir(staging)) == ["0123456789abcdef", "aaaaaaaaaaaa", "dddddddddddd", "my-other-stuff"]
-
-
-def test_discarding_kept_files_spares_downloads_for_a_device(tmp_path):
-    jobs, db = manager(tmp_path)
-    db.insert_job(job(job_id="aaaaaaaaaaaa", status="failed", finished_at=time.time()))
-    db.insert_job(job(job_id="bbbbbbbbbbbb", status="ready", device=True, finished_at=time.time()))
-    for name in ("aaaaaaaaaaaa", "bbbbbbbbbbbb"):
-        (tmp_path / "staging" / name / "music").mkdir(parents=True)
-        (tmp_path / "staging" / name / "music" / "a.flac").write_bytes(b"0" * 100)
-    assert jobs.kept_files() == (100, 1)
-    assert jobs.discard_kept() == 1
-    assert not (tmp_path / "staging" / "aaaaaaaaaaaa").exists()
-    assert (tmp_path / "staging" / "bbbbbbbbbbbb").exists()
-
-
-def test_keep_files_days_has_bounds():
-    assert Settings().keep_files_days == 7
-    with pytest.raises(ValueError):
-        Settings(keep_files_days=0)
-    with pytest.raises(ValueError):
-        Settings(keep_files_days=31)
 
 
 def test_a_failed_download_keeps_only_finished_tracks(tmp_path, make_track):
