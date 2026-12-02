@@ -179,7 +179,7 @@ function Results({ results }: { results: SearchResults }) {
                         {duration(song.duration_ms)}
                       </span>
                     </div>
-                    <QueueButton url={song.url} appleId={song.id} inLibrary={song.in_library} compact label={`Add ${song.name} to library`} />
+                    <QueueButton url={song.url} appleId={song.id} inLibrary={song.in_library} compact name={song.name} />
                   </div>
                 );
               })}

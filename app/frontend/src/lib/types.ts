@@ -111,11 +111,14 @@ export interface WrapperStatus {
 
 export interface Status {
   version: string;
+  /** "kiosk": no music library; downloads go to the device and nothing is kept. */
+  edition: "full" | "kiosk";
   wrapper: WrapperStatus;
-  /** leftovers: imports interrupted by a crash, left in the library's .calavera-incoming folder. */
-  library: { ok: boolean; problem: string | null; free_bytes: number | null; total_bytes: number | null; leftovers: number };
-  /** kept: files of finished jobs other than downloads waiting for a device. */
-  staging: { free_bytes: number | null; total_bytes: number | null; kept_bytes: number; kept_jobs: number };
+  /** null in the kiosk edition. leftovers: imports interrupted by a crash,
+   * left in the library's .calavera-incoming folder. */
+  library: { ok: boolean; problem: string | null; free_bytes: number | null; total_bytes: number | null; leftovers: number } | null;
+  /** kept (full edition only): files of finished jobs other than downloads waiting for a device. */
+  staging: { free_bytes: number | null; total_bytes: number | null; kept_bytes?: number; kept_jobs?: number };
   storefront: string;
 }
 
@@ -138,9 +141,10 @@ export interface Settings {
   delete_after_download: boolean;
   /** Hours a download for the device waits before its files are deleted otherwise. */
   keep_ready_hours: number;
-  keep_files_days: number;
+  /** Full edition only (these two). */
+  keep_files_days?: number;
   /** Ask the media server set up in .env to scan the library after each import. */
-  scan_after_import: boolean;
+  scan_after_import?: boolean;
 }
 
 export interface Album {
@@ -174,7 +178,7 @@ export interface Track extends Omit<Song, "in_library"> {
   /** False for songs Apple lists but does not offer (greyed out in its apps). */
   available: boolean;
   /** On an album page: whether the album's folder has this track. */
-  in_library: boolean;
+  in_library?: boolean;
 }
 
 /** The lossless quality an album is offered in. The two rates differ for a
@@ -190,7 +194,7 @@ export interface AlbumDetail extends Album {
   stale_since?: number | null;
   storefront: string;
   /** The album's folder in the library, relative to its root: the existing one, or the one a download would create. */
-  library_path: string;
+  library_path?: string;
   /** Whether the existing folder holds this edition or another one under the
    *  same title, going by the barcode in its files; null when unknown. */
   edition?: "same" | "other" | null;

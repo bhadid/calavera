@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.10.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.11.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
@@ -102,6 +102,11 @@ downloads and start an Apple sign-in. Publish it on a trusted LAN address or on
 `127.0.0.1` behind your own reverse proxy, never on a public interface. The
 proxy can also ask for a login
 ([a login in front](docs/DEPLOYMENT.md#a-login-in-front)).
+
+**Without a library?** The kiosk edition (`compose.kiosk.yaml`) only
+downloads to your device and keeps nothing: the queue, settings and
+downloads live in memory, and its image has no library code
+([kiosk edition](docs/DEPLOYMENT.md#kiosk-edition)).
 
 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** is the complete guide: every
 `.env` setting, libraries on a network share, the host clock, reverse

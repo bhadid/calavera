@@ -41,8 +41,18 @@ export function useStore(): Store {
  */
 export function useLibraryProblem(): string | null {
   const { status } = useStore();
-  if (!status || status.library.ok) return null;
+  if (!status?.library || status.library.ok) return null;
   return status.library.problem ?? "The music library is not available.";
+}
+
+/**
+ * Whether this Calavera has a music library: false in the kiosk edition,
+ * where everything that concerns the library is left out and adding
+ * downloads to the device. Until the status is known: true.
+ */
+export function useHasLibrary(): boolean {
+  const { status } = useStore();
+  return status ? status.library !== null : true;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

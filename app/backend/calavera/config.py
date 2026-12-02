@@ -33,7 +33,8 @@ def host_name(value: str) -> str:
 
 @dataclass(frozen=True)
 class Config:
-    data_dir: Path          # database and generated amdl configs
+    # The database. None: in memory only, gone after a restart (the kiosk).
+    data_dir: Path | None
     staging_dir: Path       # downloads in progress, one folder per job
     static_dir: Path        # built frontend
     wrapper_url: str        # wrapper-lite API
@@ -47,8 +48,8 @@ class Config:
     api_docs: bool = False      # serve /api/docs, which loads assets from a CDN
 
     @property
-    def db_path(self) -> Path:
-        return self.data_dir / "calavera.db"
+    def db_path(self) -> Path | None:
+        return self.data_dir / "calavera.db" if self.data_dir else None
 
 
 def load() -> Config:

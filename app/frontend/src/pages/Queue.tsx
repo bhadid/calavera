@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { bytes, dayAndTime, plural, timeLeft } from "../lib/format";
 import { useJobActions } from "../lib/hooks/jobActions";
-import { useLibraryProblem, useStore } from "../lib/store";
+import { useHasLibrary, useLibraryProblem, useStore } from "../lib/store";
 import { api } from "../lib/api";
 import type { Job, JobFile, JobStatus } from "../lib/types";
 import { useConfirm } from "../components/Confirm";
@@ -62,7 +62,7 @@ function useKeep(): Keep {
     let alive = true;
     api
       .settings()
-      .then((r) => alive && setKeep({ hours: r.settings.keep_ready_hours, afterDownload: r.settings.delete_after_download, days: r.settings.keep_files_days }))
+      .then((r) => alive && setKeep({ hours: r.settings.keep_ready_hours, afterDownload: r.settings.delete_after_download, days: r.settings.keep_files_days ?? 7 }))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -125,7 +125,7 @@ export function QueuePage() {
       message:
         `Removes ${removable.length} ${removable.length === 1 ? "entry" : "entries"} from this list` +
         (kept ? `, but keeps ${kept} with files.` : ".") +
-        " Your library stays as it is.",
+        (status?.library ? " Your library stays as it is." : ""),
       action: "Clear",
       destructive: true,
     });
@@ -148,7 +148,7 @@ export function QueuePage() {
         <h1>Queue</h1>
       </header>
 
-      {((wrapper && !wrapper.ready && wrapper.phase !== "starting") || (status && !status.library.ok)) && (
+      {((wrapper && !wrapper.ready && wrapper.phase !== "starting") || (status?.library && !status.library.ok)) && (
         <div className="notices">
           {wrapper && !wrapper.ready && wrapper.phase !== "starting" && (
             <Notice tone="warn" role="alert">
@@ -169,7 +169,7 @@ export function QueuePage() {
               )}
             </Notice>
           )}
-          {status && !status.library.ok && (
+          {status?.library && !status.library.ok && (
             <Notice tone="bad" role="alert">
               <strong>The music library is not available.</strong> {status.library.problem}
             </Notice>
@@ -379,6 +379,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
   const fetchable = readyToFetch(job);
   const { busy, canKeep, canAddMissing, keep, retry, discard, remove, selection } = useJobActions(job);
   const libraryProblem = useLibraryProblem();
+  const hasLibrary = useHasLibrary();
   const status = STATUS[job.status];
   const partial = job.status === "done" && job.result.some((r) => (r.unavailable ?? 0) > 0);
   // Downloaded to a device is done as much as being in the library is.
@@ -472,7 +473,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
                 {files ? "Hide single files" : "Show single files"}
               </button>
             )}
-            {fetchable && (
+            {fetchable && hasLibrary && (
               <button className="btn btn-gray btn-small" disabled={busy || Boolean(libraryProblem)} onClick={keep} title={libraryProblem ?? "Add these songs to the library. Existing files are never replaced."}>
                 <Icon name="plus" size={16} weight={2.2} />
                 Add to library

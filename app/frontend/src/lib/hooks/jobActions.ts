@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
-import { useStore } from "../store";
+import { useHasLibrary, useStore } from "../store";
 import type { Job, LogLine } from "../types";
 import { useConfirm } from "../../components/Confirm";
 
@@ -9,6 +9,7 @@ export function useJobActions(job: Job) {
   const { notify } = useStore();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+  const untouched = useHasLibrary() ? " Your library stays as it is." : "";
   const active = job.status === "queued" || job.status === "running";
   const name = job.title || (job.kind === "album" ? "this album" : "this song");
 
@@ -33,7 +34,7 @@ export function useJobActions(job: Job) {
   async function discard() {
     const ok = await confirm({
       title: "Discard files?",
-      message: `Deletes the downloaded files of “${name}”. Your library stays as it is.`,
+      message: `Deletes the downloaded files of “${name}”.${untouched}`,
       action: "Discard",
       destructive: true,
     });
@@ -45,7 +46,7 @@ export function useJobActions(job: Job) {
     if (job.has_files) {
       const ok = await confirm({
         title: "Remove from the queue?",
-        message: `Removes “${name}” and deletes its downloaded files. Your library stays as it is.`,
+        message: `Removes “${name}” and deletes its downloaded files.${untouched}`,
         action: "Remove",
         destructive: true,
       });
