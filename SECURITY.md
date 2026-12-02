@@ -20,7 +20,7 @@ and described in the [README](README.md) and in
 - The web UI has no login. Anyone who can reach its port can use it,
   including downloading to their own device what was fetched with your
   Apple account. Keep it on your own network, or behind a proxy that asks
-  for a login.
+  for a login ([how](docs/DEPLOYMENT.md#a-login-in-front)).
 - The web UI is served over plain HTTP.
 - The wrapper container runs with relaxed seccomp, AppArmor and `/proc`
   settings, which wrapper-lite's launcher needs to create its namespaces. It

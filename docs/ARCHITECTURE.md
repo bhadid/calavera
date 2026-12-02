@@ -352,7 +352,11 @@ to it.
 
 ## Security model
 
-- No user accounts. Protection is network placement (`BIND_ADDRESS`).
+- No user accounts. Protection is network placement (`BIND_ADDRESS`), or a
+  login proxy in front ([DEPLOYMENT.md](DEPLOYMENT.md#a-login-in-front)).
+  The API itself never answers 401 or with a redirect, so the frontend reads
+  either as "the sign-in in front ended" (`lib/api.ts`), shows *You were
+  signed out* and stops its event stream and polling until a reload.
 - Requests whose `Host` header is not `BIND_ADDRESS`, a name in
   `ALLOWED_HOSTS` or `localhost`/`127.0.0.1` are refused with 421. This stops
   DNS rebinding: a page whose domain is made to resolve to Calavera's address

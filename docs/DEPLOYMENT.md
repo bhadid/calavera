@@ -51,7 +51,8 @@ which belong to your network and are not in this repository.
   same library (see [Moving](#moving-to-another-host-or-retiring-one)).
 - **The UI has no login of its own.** Anyone who can reach it can queue
   downloads and start an Apple sign-in. Publish it on a trusted LAN address,
-  or on `127.0.0.1` behind your own reverse proxy; never on a public
+  or on `127.0.0.1` behind your own reverse proxy, which can also ask for a
+  login ([a login in front](#a-login-in-front)); never on a public
   interface.
 - **Calavera never overwrites, renames or deletes anything in the library**
   ([library rules](../README.md#library-rules)). Nothing else in this guide
@@ -189,7 +190,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.9.7 https://github.com/bhadid/calavera.git
+git clone --branch v0.9.8 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -219,7 +220,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.9.7:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.9.8:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -288,6 +289,78 @@ networks:
 
 `BIND_ADDRESS` is still required; set it to `127.0.0.1` if nothing should
 reach the UI except through that network.
+
+### A login in front
+
+Calavera has no login of its own, but a proxy that asks for one works in
+front of it, with no change to Calavera: for example oauth2-proxy or
+Authelia with an OpenID Connect provider such as Pocket ID (passkeys). It
+was tested with Caddy, oauth2-proxy and Pocket ID. What matters:
+
+- **Nothing may reach Calavera past the proxy.** Set `BIND_ADDRESS` to
+  `127.0.0.1` and let the proxy reach it over a shared Docker network
+  (above), or filter the port as described above. Otherwise the login is
+  one port number away.
+- **Answer API requests with 401, and send only page loads to the sign-in
+  page.** A page loads several things at once (icons, API calls, the event
+  stream). If each of them is redirected, each starts a sign-in of its own,
+  and they overwrite each other: the sign-in then fails (with
+  oauth2-proxy: *PKCE code challenge did not match*). Browsers mark page
+  loads with `Sec-Fetch-Mode: navigate`. When an API request gets a 401, or
+  a redirect, Calavera shows *You were signed out* with a button to reload.
+- **Pass on the proxy's `Set-Cookie` with the 401**, so an ended session's
+  cookie is deleted in the browser instead of being sent again and again.
+
+With Caddy and oauth2-proxy (`--reverse-proxy`, `--upstream=static://202`,
+`--whitelist-domain=calavera.home.example`, `--cookie-csrf-per-request`):
+
+```
+calavera.home.example {
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+	handle {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			@error status 401
+			handle_response @error {
+				copy_response_headers {
+					include Set-Cookie
+				}
+				@page header Sec-Fetch-Mode navigate
+				handle @page {
+					redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
+				}
+				handle {
+					respond 401
+				}
+			}
+		}
+		reverse_proxy app:8080
+	}
+}
+```
+
+What the test showed about oauth2-proxy with Pocket ID:
+
+- **Signing out** at `/oauth2/sign_out` alone signs you straight back in,
+  as the provider still knows you. Send it on to the provider's sign-out:
+  `/oauth2/sign_out?rd=https%3A%2F%2Fid.home.example%2Fapi%2Foidc%2Fend-session`
+  (and add `--whitelist-domain=id.home.example`). Pocket ID asks to confirm
+  there; until that click its session, and so the way back in, stays.
+- **Taking access away** takes effect at the next session refresh
+  (`--cookie-refresh`, for example `5m`) when the user is disabled or signs
+  out at Pocket ID. Removing the user from the allowed group takes up to the
+  token's lifetime (an hour): Pocket ID then refuses the refresh with
+  `access_denied`, which oauth2-proxy treats as temporary. Disable the user
+  to cut access quickly.
+- Pocket ID marks addresses that an admin entered as unverified, which
+  oauth2-proxy refuses by default. When access is decided by a group, not
+  by the email address, `--insecure-oidc-allow-unverified-email` is safe.
 
 ## 4. Media server scans
 
@@ -500,6 +573,7 @@ Do not copy the `wrapper-session` volume; sign in again on the new host.
 | A page says *Calavera does not answer to the host name …* (421) | Add that name to `ALLOWED_HOSTS` in `.env`, then `docker compose up -d`. |
 | *Cross-site request refused* (403) on every change | The reverse proxy changes the `Host` header; pass the original on. |
 | Queue shows no live progress behind a proxy | The proxy buffers `/api/events`; turn buffering off for it. |
+| Behind a login proxy, signing in fails or loops (oauth2-proxy: *PKCE code challenge did not match*) | The proxy redirects every request to the sign-in, not only page loads; see [a login in front](#a-login-in-front). |
 | "Wrapper offline" | `docker compose logs wrapper`. `unshare` or `mount ... failed` means the `security_opt` entries in `compose.yaml` are not in effect. |
 | "Wrapper needs a fix" | Volumes from 0.5.0 or older still belong to root; see [Upgrading from 0.5.0 or older](#upgrading-from-050-or-older). |
 | Jobs fail with "Not signed in" | The Account page, and the wrapper log at the bottom of it. |

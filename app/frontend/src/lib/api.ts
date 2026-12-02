@@ -24,6 +24,19 @@ export class ApiError extends Error {
   }
 }
 
+// Calavera has no login of its own, and its API never answers 401 or with a
+// redirect. Either one comes from a login in front of it (a proxy such as
+// oauth2-proxy or Authelia): the sign-in there has ended.
+export const SIGNED_OUT = "You were signed out. Reload the page to sign in again.";
+let signedOutListener: () => void = () => undefined;
+
+/** Call `listener` when a request finds the sign-in in front of Calavera ended. */
+export function whenSignedOut(listener: () => void): void {
+  signedOutListener = listener;
+}
+
+const isSignedOut = (response: Response) => response.status === 401 || response.type === "opaqueredirect";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -31,9 +44,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "manual", // a redirect is a login page; see SIGNED_OUT
     });
   } catch {
     throw new ApiError("Calavera could not be reached. Is it still running?", 0);
+  }
+  if (isSignedOut(response)) {
+    signedOutListener();
+    throw new ApiError(SIGNED_OUT, 401);
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -69,6 +87,7 @@ export interface AddJobsResponse {
 }
 
 export const api = {
+  health: () => request<unknown>("GET", "/health"),
   status: () => request<Status>("GET", "/status"),
   mediaServer: () => request<MediaServer>("GET", "/media-server"),
   testMediaServer: () => request<MediaServerTest>("POST", "/media-server/test"),
