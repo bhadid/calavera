@@ -70,7 +70,7 @@ Two containers:
 
 | Container | Contents | Network |
 |---|---|---|
-| `wrapper` | [wrapper-lite](https://github.com/WorldObservationLog/wrapper/tree/lite), which holds the Apple Music session and does the decryption, plus a small supervisor that runs the sign-in | Compose network only |
+| `wrapper` | [wrapper-lite](https://github.com/WorldObservationLog/wrapper/tree/lite), which holds the Apple Music session and does the decryption, plus a small supervisor that runs the sign-in | Its own Compose network, shared with the app only |
 | `app` | Calavera (API, queue, web UI), the [amdl](https://github.com/zhaarey/apple-music-downloader) downloader and ffmpeg | The web UI port |
 
 A job runs through: download (amdl) → verify → convert to FLAC → import into
@@ -85,7 +85,7 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.12.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.12.1 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
 chmod 600 .env
