@@ -73,3 +73,44 @@ def test_api_docs_can_be_switched_on(tmp_path):
     r = http.get("/api/docs")
     assert r.status_code == 200 and "Content-Security-Policy" not in r.headers
     assert "Content-Security-Policy" in http.get("/api/health").headers
+
+
+def test_refusals_carry_the_security_headers(tmp_path):
+    http = make(tmp_path)
+    for r in (
+        http.get("/api/health", headers={"host": "evil.example"}),
+        http.put("/api/settings", json={}, headers={"origin": "http://evil.example"}),
+    ):
+        assert r.status_code in (403, 421)
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["x-frame-options"] == "DENY"
+        assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_large_or_unsized_bodies_are_refused_before_they_are_read(tmp_path):
+    http = make(tmp_path)
+    big = b'{"storefront": "us", "pad": "' + b"x" * api.MAX_BODY_BYTES + b'"}'
+    r = http.put("/api/settings", content=big, headers={"content-type": "application/json"})
+    assert r.status_code == 413
+    r = http.put("/api/settings", content=iter([b'{"storefront": "us"}']), headers={"content-type": "application/json"})
+    assert r.status_code == 411
+    assert http.put("/api/settings", json={"storefront": "us"}).status_code == 200
+
+
+@pytest.mark.parametrize("path", [
+    "/api/catalog/artists/..",
+    "/api/catalog/artists/1%3Fx=1",
+    "/api/catalog/artists/١٢٣",
+    "/api/catalog/artists/1x/groups/all",
+    "/api/catalog/artists/..%2F..%2Fsongs/others",
+    "/api/catalog/albums/١٢٣",
+])
+def test_only_numeric_ids_reach_apple(tmp_path, path):
+    assert make(tmp_path).get(path).status_code in (404, 422)
+
+
+def test_an_event_stream_ends_after_its_lifetime(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "EVENT_STREAM_SECONDS", 0.3)
+    with make(tmp_path) as http, http.stream("GET", "/api/events") as r:
+        assert r.status_code == 200
+        assert "retry:" in "".join(r.iter_text())  # returns: the stream ended

@@ -30,6 +30,10 @@ and described in the [README](README.md) and in
   kernel itself is larger than in a default container.
 - During a sign-in, the Apple ID password is visible in the wrapper
   container's process list.
+- Behind a login proxy, an open live-update stream (`/api/events`) keeps
+  sending queue updates for up to five minutes after a sign-out there: the
+  proxy checks the sign-in when a stream opens, and a stream ends after five
+  minutes.
 
 Worth reporting, for example:
 
@@ -38,8 +42,9 @@ Worth reporting, for example:
 - a way for a web page on another site to act on a running Calavera;
 - the Apple ID password or the session ending up in a log, a file or an API
   response;
-- reaching the wrapper's ports from outside the Compose network with the
-  shipped `compose.yaml`;
+- reaching the wrapper's ports from anywhere but the app container with
+  the shipped `compose.yaml`, also from a container added to the app's
+  network;
 - a way for either container to gain root, or capabilities, on the host.
 - in the kiosk edition: anything the app keeps beyond a restart, or writes
   anywhere but its RAM disks.

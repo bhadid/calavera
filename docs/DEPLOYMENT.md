@@ -191,7 +191,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.12.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.12.1 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -221,7 +221,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.12.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.12.1:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml`: the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -532,9 +532,9 @@ updates:
   check → Run workflow*, or locally with
   `DRY_RUN=1 .github/scripts/check-upstream.sh` (needs `curl` and `jq`).
 - **Dependabot** (`.github/dependabot.yml`) opens weekly pull requests for
-  Calavera's own dependencies. Image tags set through build arguments
-  (`PYTHON_VERSION`, `NODE_VERSION`, `DEBIAN_VERSION`) and the ffmpeg
-  digest are not updated by it.
+  Calavera's own dependencies, including the base images (pinned by tag and
+  digest) and the GitHub Actions (pinned by commit). The ffmpeg image digest
+  is not updated by it.
 
 ## Moving to another host, or retiring one
 

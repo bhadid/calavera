@@ -100,14 +100,15 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/app/frontend/head":/p zenika/alp
 
 `requirements.in` lists the packages Calavera uses directly;
 `requirements.txt` is generated from it by `pip-compile` and pins those plus
-all their sub-dependencies to a set that fits together (`requirements-dev.*`
+all their sub-dependencies to a set that fits together, each with the
+hashes of its files, which the image build checks (`requirements-dev.*`
 adds pytest). Never edit the `.txt` files by hand. To change a dependency,
 edit the `.in` file and regenerate:
 
 ```bash
 cd app/backend
 docker run --rm -v "$PWD":/w -w /w python:3.12-slim-bookworm sh -c \
-  'pip install -q pip-tools && pip-compile -q --strip-extras requirements.in && pip-compile -q --strip-extras requirements-dev.in'
+  'pip install -q pip-tools && pip-compile -q --strip-extras --generate-hashes requirements.in && pip-compile -q --strip-extras --generate-hashes requirements-dev.in'
 ```
 
 Dependabot understands this layout and regenerates the lock files in its

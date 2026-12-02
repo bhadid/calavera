@@ -13,6 +13,7 @@ import asyncio
 import json
 import re
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -41,6 +42,14 @@ SETTINGS_KEY = "settings"
 # An album page checks at most this many of the album's artists for whether
 # Apple leaves the album out of their releases (each costs a few requests).
 MAX_ARTISTS_CHECKED = 3
+
+# Request bodies are small JSON documents; anything larger is refused before
+# it is read.
+MAX_BODY_BYTES = 64 * 1024
+# An event stream ends after this many seconds and the browser opens a new
+# one by itself. A login proxy in front checks the sign-in only when a stream
+# opens, so this bounds how long a stream outlives a sign-out.
+EVENT_STREAM_SECONDS = 300
 
 # The page may load its own files and album artwork from Apple's CDN, nothing
 # else, and may not be embedded in another site.
@@ -79,6 +88,11 @@ class Login(BaseModel):
 
 class Code(BaseModel):
     code: str = Field(pattern=r"^\d{6}$")
+
+
+def catalog_id(value: str) -> bool:
+    """Whether `value` looks like an Apple catalogue id: ASCII digits only."""
+    return value.isascii() and value.isdigit() and len(value) <= 20
 
 
 def audio_type(suffix: str) -> str:
@@ -211,8 +225,8 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         field = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
         return error(422, f"Invalid request: {field}: {first.get('msg', 'invalid value')}".replace(": :", ":"))
 
-    @app.middleware("http")
-    async def _same_origin_only(request: Request, call_next):
+    def guarded(request: Request) -> Response | None:
+        """A refusal for a request that may not reach the app, or None."""
         # The UI has no login. Without these checks any web page open in the
         # user's browser could use it. A page on another site is refused by
         # the Origin check. A page that rebinds its own domain to this
@@ -227,7 +241,16 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
             origin = request.headers.get("origin")
             if origin and urlparse(origin).netloc != request.headers.get("host"):
                 return error(403, "Cross-site request refused.")
-        response = await call_next(request)
+            length = request.headers.get("content-length")
+            if "chunked" in request.headers.get("transfer-encoding", "").lower():
+                return error(411, "The request needs a Content-Length.")
+            if length and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
+                return error(413, "The request is too large.")
+        return None
+
+    @app.middleware("http")
+    async def _same_origin_only(request: Request, call_next):
+        response = guarded(request) or await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "same-origin"
@@ -393,11 +416,12 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         queue = jobs.subscribe()
 
         async def stream():
+            ends = time.monotonic() + EVENT_STREAM_SECONDS
             try:
                 yield "retry: 3000\n\n"
-                while True:
+                while (left := ends - time.monotonic()) > 0:
                     try:
-                        event = await asyncio.wait_for(queue.get(), timeout=20)
+                        event = await asyncio.wait_for(queue.get(), timeout=min(20, left))
                         yield f"data: {json.dumps(event)}\n\n"
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
@@ -411,13 +435,13 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     # -- settings ----------------------------------------------------------------
     @app.get("/api/settings")
     async def read_settings():
-        return {"settings": get_settings().model_dump(), "defaults": Settings().model_dump()}
+        return {"settings": get_settings().model_dump(), "defaults": settings_model().model_dump()}
 
     @app.put("/api/settings")
     async def write_settings(request: Request):
         try:
             body = await request.json()
-            updated = Settings(**{**get_settings().model_dump(), **(body if isinstance(body, dict) else {})})
+            updated = settings_model(**{**get_settings().model_dump(), **(body if isinstance(body, dict) else {})})
         except ValidationError as e:
             first = e.errors()[0]
             raise HTTPException(422, f"{'.'.join(str(p) for p in first['loc'])}: {first['msg']}") from e
@@ -487,11 +511,19 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
             await asyncio.to_thread(library.annotate_songs, results["songs"])
         return results
 
+    def check_album(album_id: str, sf: str) -> None:
+        if not catalog_id(album_id) or (sf and not (len(sf) == 2 and sf.isalpha())):
+            raise HTTPException(422, "Not a valid album reference.")
+
+    def check_artist(artist_id: str) -> None:
+        # Ids go into the address of Apple's API; only digits may.
+        if not catalog_id(artist_id):
+            raise HTTPException(422, "Not a valid artist reference.")
+
     async def album_answer(album_id: str, sf: str, fresh: bool = False) -> dict:
         """An album from the memory or from Apple, with `stale_since` and
         the `storefront` it was looked up in."""
-        if not album_id.isdigit() or (sf and not (len(sf) == 2 and sf.isalpha())):
-            raise HTTPException(422, "Not a valid album reference.")
+        check_album(album_id, sf)
         store, language = sf.lower() or await storefront(), get_settings().language
         album, album["stale_since"] = await remembered(
             ("album", store, language, album_id), ALBUM, lambda: catalog.album(store, album_id, language), fresh
@@ -553,8 +585,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         `{"quality": {"bit_depth", "sample_rate_min", "sample_rate_max"}}`,
         or null if unknown. The two rates differ for a hi-res album whose
         exact rate is not known."""
-        if not album_id.isdigit() or (sf and not (len(sf) == 2 and sf.isalpha())):
-            raise HTTPException(422, "Not a valid album reference.")
+        check_album(album_id, sf)
         store = sf.lower() or await storefront()
         quality, _ = await remembered(("quality", store, album_id), QUALITY, lambda: catalog.album_quality(store, album_id), fresh)
         return {"quality": quality}
@@ -562,6 +593,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     @app.get("/api/catalog/artists/{artist_id}")
     async def catalog_artist(artist_id: str, fresh: bool = False):
         """An artist with the first releases of each group (`shelves`)."""
+        check_artist(artist_id)
         store, language = await storefront(), get_settings().language
         artist, artist["stale_since"] = await remembered(
             ("artist", store, language, artist_id), ARTIST, lambda: catalog.artist(store, artist_id, language), fresh
@@ -574,6 +606,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         """One page of an artist's group, or of all their releases newest
         first (`all`): `items`, and `next`, the offset of the following page
         or null."""
+        check_artist(artist_id)
         if (group != "all" and group not in GROUPS.values()) or not 0 <= offset <= 10_000:
             raise HTTPException(404, "No such group.")
         store, language = await storefront(), get_settings().language
@@ -600,6 +633,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         """The releases Apple lists for the artist outside its own grouping,
         each with the `group` it belongs to. Takes a few requests: every page
         of the full list and of the grouping."""
+        check_artist(artist_id)
         answer, answer["stale_since"] = await outside_grouping(await storefront(), artist_id, fresh)
         await mark_owned(answer["items"])
         return answer

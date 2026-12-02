@@ -256,6 +256,8 @@ job id that belong to no job; nothing else in `STAGING_PATH` is touched.
 `job` (full job object), `removed` (job id) and `log` (one log line). The
 frontend loads the job list once and then applies events; on every reconnect
 it reloads the list. Progress events are throttled to about three per second.
+A stream ends after five minutes and the browser opens a new one by itself;
+a login proxy in front checks the sign-in again at that moment.
 
 ## Sign-in
 
@@ -407,12 +409,27 @@ to it.
   would let it through.
 - State-changing requests whose `Origin` header names another site are
   refused, so a web page open in the same browser cannot drive Calavera.
+  Their bodies are limited to 64 KiB and must state their length.
+- Catalogue ids in addresses must be digits before they go into a request
+  to Apple.
+- An event stream ends after five minutes, so after a sign-out at the login
+  proxy it keeps sending queue updates for at most that long.
 - A Content-Security-Policy allows the page's own files and artwork from
-  Apple's image CDN only, and forbids framing.
+  Apple's image CDN only, and forbids framing. Refused requests carry the
+  same headers.
+- wrapper-lite's API (port 12340) has no password. The wrapper container is
+  therefore only on its own Compose network, `wrapper`, which it shares with
+  the app; a proxy or media server added to the app's network cannot reach
+  it. The supervisor (12341) requires the token in the shared `control`
+  volume. Its log, also shown in the UI, leaves out the parts of tokens
+  wrapper-lite prints, the password during a sign-in and the Apple ID.
 - Both containers run without Linux capabilities and with
   `no-new-privileges`: the app as `PUID:PGID`, the wrapper as user `10001`.
   Both have memory and process limits. The app's image is read-only; it
   writes only to `/data`, `/staging`, `/library` and a `/tmp` in memory.
+- Base images are pinned by digest, Python packages by hash
+  (`pip install --require-hashes`), amdl and the Android NDK by SHA-256,
+  wrapper-lite by commit and GitHub Actions by commit.
 - The wrapper container is not privileged but runs with seccomp and AppArmor
   unconfined and unmasked `/proc`, which wrapper-lite's rootless launcher
   needs to create its namespaces (it maps its own user to root inside them).
