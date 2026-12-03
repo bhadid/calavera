@@ -39,6 +39,10 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 HOME=/tmp
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
     && rm -rf /var/lib/apt/lists/*
+# No setuid or setgid programs (su, passwd, mount, ...): Calavera needs
+# none, and without them there is nothing to gain root with, even where
+# no-new-privileges is not set.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 # Static ffmpeg 7.1 (pinned by digest): FLAC conversion and audio verification.
 COPY --from=mwader/static-ffmpeg@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4 /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=amdl /amdl /usr/local/bin/amdl
