@@ -96,6 +96,18 @@ def ownership_problem() -> str | None:
     )
 
 
+def prepare_rootfs(app_dir: str = APP_DIR) -> None:
+    """Create the empty file wrapper-lite's launcher mounts /dev/urandom over.
+    The launcher opens it read-write first, so with a read-only image
+    rootfs/dev is a RAM disk (compose.yaml) that starts empty."""
+    path = os.path.join(app_dir, "rootfs", "dev", "urandom")
+    try:
+        if not os.path.exists(path):
+            open(path, "a").close()
+    except OSError as e:
+        log(f"cannot create {path}: {e}")
+
+
 def log(msg: str) -> None:
     print(f"[supervisor] {msg}", flush=True)
 
@@ -250,6 +262,7 @@ class Supervisor:
                 return
             self._listening = False
             started = time.monotonic()
+            prepare_rootfs()
             proc = subprocess.Popen(
                 [BIN, "--base-dir", BASE_DIR_IN_CHROOT, "--host", "0.0.0.0", "--port", str(API_PORT)],
                 cwd=APP_DIR,
@@ -322,6 +335,7 @@ class Supervisor:
             pass
 
         try:
+            prepare_rootfs()
             proc = subprocess.Popen(
                 [BIN, "--login", f"{email}:{password}", "--code-from-file", "--base-dir", BASE_DIR_IN_CHROOT],
                 cwd=APP_DIR,
