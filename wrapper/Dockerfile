@@ -48,7 +48,9 @@ COPY supervisor.py /app/supervisor.py
 # Runs as an unprivileged user (10001, not a user of the host). Before
 # dropping root, prepare what that user must be able to write:
 # - rootfs/dev/urandom: the launcher opens it read-write before bind-mounting
-#   the device over it (rootfs/dev and rootfs/proc only need to exist);
+#   the device over it (rootfs/dev and rootfs/proc only need to exist).
+#   compose.yaml runs the image read-only with RAM disks over rootfs/dev
+#   and rootfs/etc; the supervisor then creates this file;
 # - rootfs/etc: the launcher copies the container's resolv.conf there on
 #   every start, so wrapper-lite uses Docker's DNS (otherwise a public
 #   resolver, 8.8.8.8);
@@ -61,6 +63,10 @@ RUN chmod +x /app/wrapper-lite-rootless \
     && touch /app/rootfs/dev/urandom \
     && chown 10001:10001 /app/rootfs/dev/urandom /app/rootfs/etc /control \
     && chown -R 10001:10001 /app/rootfs/data
+# No setuid or setgid programs (su, passwd, mount, ...): Calavera needs
+# none, and without them there is nothing to gain root with, even where
+# no-new-privileges is not set.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 USER 10001:10001
 ENV PYTHONUNBUFFERED=1
 # 12340: wrapper-lite API (used by amdl). 12341: supervisor control API.

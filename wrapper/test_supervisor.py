@@ -4,7 +4,10 @@
 """
 import unittest
 
-from supervisor import AuthWatch, redact_tokens
+import os
+import tempfile
+
+from supervisor import AuthWatch, prepare_rootfs, redact_tokens
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
@@ -86,3 +89,14 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(redact_tokens("[INFO ] tokens dev=eyJraWQ.x music=ApAbc)"), "[INFO ] tokens dev=… music=…)")
         self.assertEqual(redact_tokens("[WARN ] using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)"), "[WARN ] using cached MUSIC_TOKEN (…)")
         self.assertEqual(redact_tokens(KEY_OK.splitlines()[1]), KEY_OK.splitlines()[1])
+
+
+class RootfsTest(unittest.TestCase):
+    def test_the_urandom_placeholder_is_created_once(self):
+        with tempfile.TemporaryDirectory() as app:
+            os.makedirs(os.path.join(app, "rootfs", "dev"))
+            path = os.path.join(app, "rootfs", "dev", "urandom")
+            prepare_rootfs(app)
+            self.assertTrue(os.path.isfile(path))
+            prepare_rootfs(app)  # already there: left alone
+            self.assertEqual(os.path.getsize(path), 0)

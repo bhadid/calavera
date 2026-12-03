@@ -20,6 +20,13 @@ services:
     restart: unless-stopped
     cap_drop:
       - ALL
+    # The image is read-only. wrapper-lite's launcher writes its resolv.conf
+    # to rootfs/etc and mounts /dev/urandom over a file in rootfs/dev (the
+    # supervisor creates it); both are small RAM disks, empty at each start.
+    read_only: true
+    tmpfs:
+      - /app/rootfs/etc:uid=10001,gid=10001,mode=0755,size=64k
+      - /app/rootfs/dev:uid=10001,gid=10001,mode=0755,size=64k
     mem_limit: 1g
     pids_limit: 256
     security_opt:

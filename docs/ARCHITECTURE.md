@@ -425,8 +425,11 @@ to it.
   wrapper-lite prints, the password during a sign-in and the Apple ID.
 - Both containers run without Linux capabilities and with
   `no-new-privileges`: the app as `PUID:PGID`, the wrapper as user `10001`.
-  Both have memory and process limits. The app's image is read-only; it
-  writes only to `/data`, `/staging`, `/library` and a `/tmp` in memory.
+  Both have memory and process limits, and neither image has setuid
+  programs. Both images run read-only: the app writes only to `/data`,
+  `/staging`, `/library` and a `/tmp` in memory; the wrapper only to its two
+  volumes and two small RAM disks that wrapper-lite's launcher needs
+  (`rootfs/etc`, `rootfs/dev`).
 - Base images are pinned by digest, Python packages by hash
   (`pip install --require-hashes`), amdl and the Android NDK by SHA-256,
   wrapper-lite by commit and GitHub Actions by commit.
