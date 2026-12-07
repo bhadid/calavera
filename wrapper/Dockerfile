@@ -10,7 +10,7 @@
 
 # Base images are pinned by digest as well as tag; Dependabot proposes
 # updates to both.
-FROM debian:13.2@sha256:c71b05eac0b20adb4cdcc9f7b052227efd7da381ad10bb92f972e8eae7c6cdc9 AS build
+FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS build
 ARG WRAPPER_REPO=https://github.com/WorldObservationLog/wrapper
 # The pinned wrapper-lite commit. Updating it: see README, "Updating the
 # pinned components" (.github/scripts/check-upstream.sh reads this line).
@@ -37,7 +37,7 @@ RUN cmake -S /app -B /app/build -DCMAKE_BUILD_TYPE=Release -DBUILD_HOST_LAUNCHER
     && cmake --build /app/build --target wrapper_lite_exe wrapper_lite_rootless_exe -j"$(nproc)" \
     && cmake --build /app/build -j"$(nproc)"
 
-FROM debian:13.2-slim@sha256:4bcb9db66237237d03b55b969271728dd3d955eaaa254b9db8a3db94550b1885
+FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
