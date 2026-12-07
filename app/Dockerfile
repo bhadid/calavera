@@ -1,11 +1,9 @@
 # Calavera app image: API + job queue + built frontend, with the amdl
-# downloader and a static ffmpeg. Two editions are built from it:
+# downloader and a static ffmpeg. The music library is optional: it is used
+# when CALAVERA_LIBRARY_DIR is set (see compose.library.yaml).
 #
-#   docker build .                        full: with the music library (default)
-#   docker build --target kiosk .         kiosk: downloads to the device only;
-#                                         the image has no library code at all
-#   docker build --target test .          run the backend tests (full)
-#   docker build --target test-kiosk .    run them without the library package
+#   docker build .                  the app image (the default target)
+#   docker build --target test .    run the backend tests, with a library and without
 #
 # Builds with this directory as its only context, also straight from git:
 #   docker build https://github.com/bhadid/calavera.git#<tag>:app
@@ -33,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && echo "${AMDL_SHA256}  /amdl" | sha256sum -c - \
     && chmod 755 /amdl
 
-# --- base: Python, tools and the core package (calavera) ---------------------
+# --- base: Python, tools and the code ------------------------------------------
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 HOME=/tmp
@@ -50,6 +48,7 @@ WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --require-hashes -r requirements.txt
 COPY backend/calavera ./calavera
+COPY backend/calavera_library ./calavera_library
 
 # --- tests: run the backend test suite at build time ---------------------------
 FROM base AS test-base
@@ -57,25 +56,12 @@ COPY backend/requirements-dev.txt ./
 RUN pip install --require-hashes -r requirements-dev.txt
 COPY backend/tests ./tests
 
-# The core alone: proves it runs without calavera_library, which is not
-# copied here. Library tests are left out (tests/conftest.py).
-FROM test-base AS test-kiosk
-ENV CALAVERA_TEST_EDITION=kiosk
-RUN python -m pytest -q tests
-
+# Twice: with the music library, and without (CALAVERA_TEST_LIBRARY=0).
 FROM test-base AS test
-COPY backend/calavera_library ./calavera_library
-RUN python -m pytest -q tests
+RUN python -m pytest -q tests && CALAVERA_TEST_LIBRARY=0 python -m pytest -q tests
 
-# --- kiosk: downloads to the user's device only -----------------------------------
-FROM base AS kiosk
+# --- app: the image that runs (the default target) --------------------------------
+FROM base AS app
 COPY --from=frontend /src/dist /app/static
 EXPOSE 8080
 CMD ["python", "-m", "calavera"]
-
-# --- full: with the music library (the default target) ----------------------------
-FROM base AS full
-COPY backend/calavera_library ./calavera_library
-COPY --from=frontend /src/dist /app/static
-EXPOSE 8080
-CMD ["python", "-m", "calavera_library"]

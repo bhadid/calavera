@@ -17,22 +17,22 @@ Use a scratch library while developing, never a real one.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull
-request: the backend tests for both editions, builds of both app images
-(which type-check and build the frontend) and the accent colour check, with the commands given
+request: the backend tests (with a library and without), a build of the app
+image (which type-checks and builds the frontend) and the accent colour check, with the commands given
 below. It does not build the wrapper image and does not talk to Apple.
 
 ## Backend tests
 
 ```bash
-docker build --target test app          # full edition
-docker build --target test-kiosk app    # the core alone, without calavera_library
+docker build --target test app
 ```
 
-The build fails if a test fails. The second run proves that the core works
-without the library package: tests in `tests/library/` are not collected and
-tests marked `@pytest.mark.library` are skipped. A new test that needs the
-library goes into `tests/library/` or gets that mark; build the app in a test
-with `editions.create_app` so it runs in both. The tests cover link parsing, the amdl output
+The build fails if a test fails. It runs the suite twice: with a music
+library, then without (`CALAVERA_TEST_LIBRARY=0`), where tests in
+`tests/library/` are not collected and tests marked `@pytest.mark.library`
+are skipped. A new test that needs the library goes into `tests/library/` or
+gets that mark; build the app in a test with `variants.create_app` so it
+runs both ways. The tests cover link parsing, the amdl output
 parser, settings validation, FLAC conversion and verification (real ffmpeg on
 generated audio), the library import rules, the download plan, the catalogue
 client and its memory (against canned answers, never Apple), the

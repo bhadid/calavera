@@ -1,10 +1,11 @@
 """What the core asks of the music library, when there is one.
 
-The music library lives in its own package, calavera_library, which the
-kiosk image does not contain. `create_app(library=...)` takes an object of
-this shape (calavera_library.extension.LibraryExtension); without one,
-Calavera only downloads to the user's device. This package never imports
-calavera_library: only the library's entry point brings the two together.
+The music library lives in its own package, calavera_library, which is
+loaded only when a library is configured (CALAVERA_LIBRARY_DIR).
+`create_app(library=...)` takes an object of this shape
+(calavera_library.extension.LibraryExtension); without one, Calavera only
+downloads to the user's device. This package never imports calavera_library:
+only the entry point (__main__.py) brings the two together.
 """
 from __future__ import annotations
 

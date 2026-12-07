@@ -1,3 +1,9 @@
+# Calavera. Downloads go to your device; with LIBRARY_PATH set in .env and
+# compose.library.yaml added, they go into your music library instead:
+#
+#   COMPOSE_FILE=compose.yaml:compose.library.yaml    (in .env)
+#
+# compose.in-memory.yaml makes it keep nothing. See docs/DEPLOYMENT.md.
 name: calavera
 
 services:
@@ -52,11 +58,10 @@ services:
 
   # Calavera: web UI, API, download queue, FLAC conversion, library import.
   app:
-    # The pinned amdl release is set in app/Dockerfile. `full`: with the music
-    # library; see app/Dockerfile for the kiosk edition.
+    # The pinned amdl release is set in app/Dockerfile.
     build:
       context: ./app
-      target: full
+      target: app
     image: calavera-app:local
     init: true
     restart: unless-stopped
@@ -82,26 +87,16 @@ services:
       # Host names the UI answers to; any other is refused (DNS rebinding).
       # localhost and 127.0.0.1 are always accepted.
       CALAVERA_ALLOWED_HOSTS: "${BIND_ADDRESS},${ALLOWED_HOSTS:-}"
-      # Optional: a media server (Subsonic API, e.g. Navidrome) to scan the
-      # library after each import.
-      CALAVERA_SUBSONIC_URL: ${SUBSONIC_URL:-}
-      CALAVERA_SUBSONIC_USER: ${SUBSONIC_USER:-}
-      CALAVERA_SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:-}
+      # /library when LIBRARY_PATH is set, else empty: no library. Set without
+      # compose.library.yaml, which mounts it, the app refuses to start
+      # rather than quietly run without the library.
+      CALAVERA_LIBRARY_DIR: ${LIBRARY_PATH:+/library}
     ports:
       - "${BIND_ADDRESS:?set BIND_ADDRESS in .env}:${WEB_PORT:-8080}:8080"
     volumes:
       - ./data:/data
       - "${STAGING_PATH:-./data/staging}:/staging"
       - control:/control:ro
-      # The music library. rslave: a network mount that comes up after this
-      # container is still seen. create_host_path: false: Docker never creates
-      # the folder itself if the path is wrong.
-      - type: bind
-        source: ${LIBRARY_PATH:?set LIBRARY_PATH in .env}
-        target: /library
-        bind:
-          propagation: rslave
-          create_host_path: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)"]
       interval: 30s

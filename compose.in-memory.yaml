@@ -1,0 +1,30 @@
+# Makes compose.yaml keep nothing: the queue, the job logs and the settings
+# live in memory, and downloads in a RAM disk. All of it is gone after a
+# restart; only the Apple Music session is kept (see docs/DEPLOYMENT.md,
+# "Keeping nothing"). Used by adding it in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.in-memory.yaml
+services:
+  app:
+    environment:
+      CALAVERA_IN_MEMORY: "1"
+      CALAVERA_STAGING_DIR: /ramdisk
+    # Downloads go to a RAM disk of their own path; the data/ and staging
+    # folders of compose.yaml stay mounted but unused. (Not a RAM disk on
+    # /staging itself: when Compose recreates a container it keeps the old
+    # container's mount at the same path, and would quietly go on using the
+    # folder.) One download at a time must fit: an hour of hi-res audio is
+    # about 2 GB while it is converted. Its pages count against mem_limit,
+    # hence 2 GB for the app plus the RAM disk.
+    tmpfs:
+      - /ramdisk:size=4g,uid=${PUID:-1000},gid=${PGID:-1000},mode=0700
+    mem_limit: 6g
+
+  # The Apple Music session in RAM too: uncomment the five lines below. Every
+  # restart of the wrapper then asks for a new sign-in (with a two-factor
+  # code). Not tested with a sign-in yet. Needs Docker Compose 2.24 or newer.
+  # wrapper:
+  #   volumes: !override
+  #     - control:/control
+  #   tmpfs:
+  #     - /app/rootfs/data:uid=10001,gid=10001,mode=0700

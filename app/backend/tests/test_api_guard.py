@@ -6,7 +6,7 @@ from calavera import api
 from calavera import config as config_module
 from calavera.config import Config
 
-import editions
+import variants
 
 
 def make(tmp_path, **extra):
@@ -17,7 +17,7 @@ def make(tmp_path, **extra):
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", **extra,
     )
-    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
+    return TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 @pytest.mark.parametrize("header,host", [

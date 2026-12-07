@@ -4,8 +4,8 @@ import { useHasLibrary, useStore } from "../store";
 
 /**
  * Whether an album or song is queued, running, owned or ready, and a way to
- * queue it: into the library, or (without one, in the kiosk edition) as a
- * download to the device, which the browser saves once it is ready.
+ * queue it: into the library, or (without one) as a download to the
+ * device, which the browser saves once it is ready.
  * `ready`: the files wait for this device; `saveUrl` gets them.
  */
 export function useQueueItem(url: string, appleId: string, inLibrary?: string | null) {

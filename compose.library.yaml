@@ -1,0 +1,25 @@
+# Adds your music library to compose.yaml: finished downloads are filed under
+# <LIBRARY_PATH>/<Artist>/<Album>/. Used by adding it in .env:
+#
+#   LIBRARY_PATH=/path/to/music/library
+#   COMPOSE_FILE=compose.yaml:compose.library.yaml
+#
+# See docs/DEPLOYMENT.md, "The music library".
+services:
+  app:
+    environment:
+      # Optional: a media server (Subsonic API, e.g. Navidrome) to scan the
+      # library after each import.
+      CALAVERA_SUBSONIC_URL: ${SUBSONIC_URL:-}
+      CALAVERA_SUBSONIC_USER: ${SUBSONIC_USER:-}
+      CALAVERA_SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:-}
+    volumes:
+      # rslave: a network mount that comes up after this container is still
+      # seen. create_host_path: false: Docker never creates the folder itself
+      # if the path is wrong.
+      - type: bind
+        source: ${LIBRARY_PATH:?set LIBRARY_PATH in .env}
+        target: /library
+        bind:
+          propagation: rslave
+          create_host_path: false

@@ -32,7 +32,7 @@ export function accountState(status: Status | null): { tone: Tone; text: string 
   return { tone: "bad", text: "Not signed in" };
 }
 
-/** The library's state for the sidebar; null without one (the kiosk edition). */
+/** The library's state for the sidebar; null without one. */
 export function libraryState(status: Status | null): { tone: Tone; text: string } | null {
   if (!status) return { tone: "warn", text: "Checking" };
   if (!status.library) return null;

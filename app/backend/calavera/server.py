@@ -1,4 +1,4 @@
-"""Serving the app; shared by both entry points."""
+"""Serving the app."""
 import os
 
 import uvicorn

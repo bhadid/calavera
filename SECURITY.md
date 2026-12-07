@@ -46,8 +46,8 @@ Worth reporting, for example:
   the shipped `compose.yaml`, also from a container added to the app's
   network;
 - a way for either container to gain root, or capabilities, on the host.
-- in the kiosk edition: anything the app keeps beyond a restart, or writes
-  anywhere but its RAM disks.
+- with `compose.in-memory.yaml`: anything the app keeps beyond a restart, or
+  writes anywhere but its RAM disks.
 
 ## Other projects
 
