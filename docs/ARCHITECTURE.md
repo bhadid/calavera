@@ -39,12 +39,12 @@ wrapper/
   supervisor.py           process supervisor + sign-in control API (stdlib only)
 app/
   Dockerfile              frontend build, amdl download (pinned), tests, and the
-                          two images: full (default) and kiosk
+                          app image
   backend/
     requirements.in       direct dependencies; requirements.txt is the generated lock
     calavera/             the core: everything but the music library
-      __main__.py         starts the kiosk edition (no library)
-      server.py           runs uvicorn, for both entry points
+      __main__.py         starts the app, with the library if one is configured
+      server.py           runs uvicorn
       config.py           deployment facts from the environment
       settings.py         user-changeable settings (one pydantic model)
       db.py               SQLite: jobs, job logs, key/value
@@ -60,16 +60,15 @@ app/
       bundle.py           the ZIP of a download for the device, made while it is sent
       extension.py        what the core asks of the library (a Protocol)
       api.py              HTTP routes, events, static files, request guard
-    calavera_library/     the music library; not in the kiosk image
-      __main__.py         starts the full edition: the core with the library
+    calavera_library/     the music library; loaded only when one is configured
       config.py           the library folder and media server, from the environment
       settings.py         the library's settings (keep_files_days, scan_after_import)
       folders.py          the never-overwrite library import and merge
       jobs.py             LibraryJobs: the job manager, importing into the library
       media.py            media-server scans after an import (Subsonic API)
       extension.py        the library's routes, status, marks and downloads
-    tests/                pytest; runs in the Dockerfile's `test` and `test-kiosk`
-                          stages; tests/library/ only in the first
+    tests/                pytest; the Dockerfile's `test` stage runs it with a
+                          library and without; tests/library/ only in the first
   frontend/
     src/
       main.tsx, App.tsx   entry and routes
@@ -87,7 +86,7 @@ app/
       styles.css          design tokens and all styles
 ```
 
-## Two editions
+## With a library and without
 
 The backend is two packages. `calavera` is the core: search, the queue,
 download, verify, convert, and delivery to the user's device. Its
@@ -99,24 +98,32 @@ manager through those hooks, and `LibraryExtension` (the shape is
 straight from the library. `create_app(library=...)` takes it; without it the
 app has no library.
 
-The kiosk edition is the core alone, started by `python -m calavera`, which
-also sets `data_dir` to None: the database (queue, logs, settings) lives in
-memory, whatever `CALAVERA_DATA_DIR` says. Without the library a job's
-destination is always the device (`JobManager.destinations`; the API answers
-422 to "library"), and a job that fails or is interrupted loses its files at
-once (`keeps_files`; `LibraryJobs` keeps them for "Keep" and "Add missing
-tracks"). `/api/status` says `"edition": "kiosk"` and `"library": null`, and
-the frontend (one build for both) leaves out everything about the library
-(`useHasLibrary` in `lib/store.tsx`); its add buttons download to the device.
-`compose.kiosk.yaml` puts staging on a RAM disk.
+One image, one entry point: `python -m calavera` (`calavera/__main__.py`)
+adds the library when `CALAVERA_LIBRARY_DIR` is set, and only then. The
+setting decides, never whether a folder happens to be there: a library that
+is configured but missing (a share that did not mount, `compose.library.yaml`
+left out) stops the start with a message, so a library install never quietly
+runs without its library. `compose.yaml` sets the variable to `/library`
+exactly when `LIBRARY_PATH` is set in `.env`; `compose.library.yaml` mounts it.
 
-The core never imports `calavera_library`. The Dockerfile's `test-kiosk`
-stage proves it: the core's tests run there without the library package
-(`CALAVERA_TEST_EDITION=kiosk`; tests marked `library` are skipped, and
-`tests/library/` is not collected). The `kiosk` image does not contain the
-package at all, and each image has its own explicit entry point
-(`python -m calavera`, `python -m calavera_library`) rather than "use the
-library if it imports".
+Without the library a job's destination is always the device
+(`JobManager.destinations`; the API answers 422 to "library"), and a job that
+fails or is interrupted loses its files at once (`keeps_files`;
+`LibraryJobs` keeps them for "Keep" and "Add missing tracks").
+`/api/status` says `"library": null`, and the frontend leaves out everything
+about the library (`useHasLibrary` in `lib/store.tsx`); its add buttons
+download to the device.
+
+Separately, `CALAVERA_IN_MEMORY=1` sets `data_dir` to None: the database
+(queue, logs, settings) lives in memory, whatever `CALAVERA_DATA_DIR` says,
+and `/api/status` says `"in_memory": true`. `compose.in-memory.yaml` sets it
+and puts staging on a RAM disk.
+
+Only `__main__.py` imports `calavera_library`; the rest of the core never
+does (`test_only_the_entry_point_imports_the_library`). The Dockerfile's
+`test` stage runs the suite twice, the second time without a library
+(`CALAVERA_TEST_LIBRARY=0`: tests marked `library` are skipped, and
+`tests/library/` is not collected).
 
 ## The job pipeline
 

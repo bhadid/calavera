@@ -111,13 +111,13 @@ export interface WrapperStatus {
 
 export interface Status {
   version: string;
-  /** "kiosk": no music library; downloads go to the device and nothing is kept. */
-  edition: "full" | "kiosk";
+  /** The queue and the settings live in memory: gone after a restart. */
+  in_memory: boolean;
   wrapper: WrapperStatus;
-  /** null in the kiosk edition. leftovers: imports interrupted by a crash,
+  /** null without a music library. leftovers: imports interrupted by a crash,
    * left in the library's .calavera-incoming folder. */
   library: { ok: boolean; problem: string | null; free_bytes: number | null; total_bytes: number | null; leftovers: number } | null;
-  /** kept (full edition only): files of finished jobs other than downloads waiting for a device. */
+  /** kept (with a library only): files of finished jobs other than downloads waiting for a device. */
   staging: { free_bytes: number | null; total_bytes: number | null; kept_bytes?: number; kept_jobs?: number };
   storefront: string;
 }
@@ -141,7 +141,7 @@ export interface Settings {
   delete_after_download: boolean;
   /** Hours a download for the device waits before its files are deleted otherwise. */
   keep_ready_hours: number;
-  /** Full edition only (these two). */
+  /** With a library only (these two). */
   keep_files_days?: number;
   /** Ask the media server set up in .env to scan the library after each import. */
   scan_after_import?: boolean;

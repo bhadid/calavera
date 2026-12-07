@@ -1,17 +1,18 @@
-"""The app as the image under test runs it: with the music library (the full
-edition) or without it (the kiosk edition). The Dockerfile's test targets set
-CALAVERA_TEST_EDITION; without it, the full edition is tested."""
+"""The app with the music library or without it. The Dockerfile's test
+target runs the suite both ways; CALAVERA_TEST_LIBRARY=0 runs it without
+(tests marked `library` are then skipped, and tests/library/ is not
+collected)."""
 import os
 from pathlib import Path
 
 from calavera import api
 from calavera.config import Config
 
-FULL = os.environ.get("CALAVERA_TEST_EDITION", "full") == "full"
+LIBRARY = os.environ.get("CALAVERA_TEST_LIBRARY", "1") == "1"
 
 
 def create_app(config: Config, library_dir: Path):
-    if not FULL:
+    if not LIBRARY:
         return api.create_app(config)
     from calavera_library.config import LibraryConfig
     from calavera_library.extension import LibraryExtension
@@ -20,7 +21,7 @@ def create_app(config: Config, library_dir: Path):
 
 def job_manager(config: Config, library_dir: Path, db, catalog):
     """The job manager without a wrapper (it is not asked)."""
-    if not FULL:
+    if not LIBRARY:
         from calavera.jobs import JobManager
         from calavera.settings import Settings
         return JobManager(config, db, catalog, None, Settings)

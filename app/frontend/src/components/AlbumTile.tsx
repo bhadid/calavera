@@ -15,8 +15,8 @@ export interface AlbumLinkState {
 
 /**
  * Adds an item to the library (through the queue), or shows that it is
- * queued, downloading or owned. Without a library (the kiosk edition) it
- * downloads to the device instead: the browser saves the files when they
+ * queued, downloading or owned. Without a library it downloads to the
+ * device instead: the browser saves the files when they
  * are ready, and until they are sent the button is a Save link to them, for
  * a browser that held the download back. Compact, it is a round icon button, and the
  * states take the same width so that a list of them lines up. `name`: what

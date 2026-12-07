@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from calavera import api
 from calavera.config import Config
 
-import editions
+import variants
 from calavera.db import Database
 from calavera.jobs import FETCHED_GRACE, expired
 
@@ -45,7 +45,7 @@ def setup(tmp_path):
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
+    return TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 def test_an_album_comes_as_a_zip(setup):
@@ -174,7 +174,7 @@ def from_library(tmp_path, monkeypatch):
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost"), tmp_path / "library"
+    return TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost"), tmp_path / "library"
 
 
 @pytest.mark.library

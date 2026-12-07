@@ -51,9 +51,9 @@ export function useLibraryProblem(): string | null {
 }
 
 /**
- * Whether this Calavera has a music library: false in the kiosk edition,
- * where everything that concerns the library is left out and adding
- * downloads to the device. Until the status is known: true.
+ * Whether this Calavera has a music library. Without one, everything that
+ * concerns the library is left out and adding downloads to the device.
+ * Until the status is known: true.
  */
 export function useHasLibrary(): boolean {
   const { status } = useStore();

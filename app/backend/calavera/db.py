@@ -2,7 +2,7 @@
 
 One connection guarded by a lock. Every call is a short, local operation, so
 it is safe to call from the event loop without a thread hop. Without a path
-the database lives in memory only (the kiosk edition).
+the database lives in memory only (CALAVERA_IN_MEMORY=1).
 """
 from __future__ import annotations
 

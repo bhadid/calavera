@@ -85,9 +85,9 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.12.2 https://github.com/bhadid/calavera.git
+git clone --branch v0.13.0 https://github.com/bhadid/calavera.git
 cd calavera
-cp .env.example .env      # then set BIND_ADDRESS and LIBRARY_PATH at least
+cp .env.example .env      # then set BIND_ADDRESS at least
 chmod 600 .env
 mkdir -p data/staging
 docker compose build
@@ -103,10 +103,11 @@ downloads and start an Apple sign-in. Publish it on a trusted LAN address or on
 proxy can also ask for a login
 ([a login in front](docs/DEPLOYMENT.md#a-login-in-front)).
 
-**Without a library?** The kiosk edition (`compose.kiosk.yaml`) only
-downloads to your device and keeps nothing: the queue, settings and
-downloads live in memory, and its image has no library code
-([kiosk edition](docs/DEPLOYMENT.md#kiosk-edition)).
+**With a music library**, set `LIBRARY_PATH` in `.env` and uncomment the
+`COMPOSE_FILE` line under it; finished albums then go into your library
+instead of to your device ([the music library](docs/DEPLOYMENT.md#the-music-library)).
+To keep nothing at all on the server, see
+[keeping nothing](docs/DEPLOYMENT.md#keeping-nothing).
 
 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** is the complete guide: every
 `.env` setting, libraries on a network share, the host clock, reverse

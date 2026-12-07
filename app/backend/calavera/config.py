@@ -33,7 +33,8 @@ def host_name(value: str) -> str:
 
 @dataclass(frozen=True)
 class Config:
-    # The database. None: in memory only, gone after a restart (the kiosk).
+    # The database. None: in memory only, gone after a restart
+    # (CALAVERA_IN_MEMORY=1, see compose.in-memory.yaml).
     data_dir: Path | None
     staging_dir: Path       # downloads in progress, one folder per job
     static_dir: Path        # built frontend
@@ -55,7 +56,7 @@ class Config:
 def load() -> Config:
     env = os.environ.get
     return Config(
-        data_dir=Path(env("CALAVERA_DATA_DIR", "/data")),
+        data_dir=None if env("CALAVERA_IN_MEMORY", "") == "1" else Path(env("CALAVERA_DATA_DIR", "/data")),
         staging_dir=Path(env("CALAVERA_STAGING_DIR", "/staging")),
         static_dir=Path(env("CALAVERA_STATIC_DIR", "/app/static")),
         wrapper_url=env("CALAVERA_WRAPPER_URL", "http://wrapper:12340").rstrip("/"),

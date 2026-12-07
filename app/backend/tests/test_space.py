@@ -15,7 +15,7 @@ from calavera.jobs import JobError, failure_reason
 from calavera.plan import Plan
 from calavera.settings import Settings
 
-import editions
+import variants
 
 MINUTE = 60_000
 Usage = namedtuple("Usage", "total used free")
@@ -111,7 +111,7 @@ def manager(tmp_path, catalog=None):
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
     db = Database(tmp_path / "data" / "calavera.db")
-    return editions.job_manager(config, tmp_path / "library", db, catalog or FakeCatalog()), db
+    return variants.job_manager(config, tmp_path / "library", db, catalog or FakeCatalog()), db
 
 
 def job(kind="album", device=False, job_id="aaaaaaaaaaaa", status="queued", finished_at=None):

@@ -241,7 +241,9 @@ export function SettingsPage() {
               <p className="help">
                 {hasLibrary
                   ? "Albums are copied to Artist/Album. Existing folders are never changed: an album whose folder exists is skipped."
-                  : "This Calavera keeps nothing: the queue and these settings are reset when it restarts, and a download that fails is deleted at once."}
+                  : status?.in_memory
+                    ? "This Calavera keeps nothing: the queue and these settings are reset when it restarts, and a download that fails is deleted at once."
+                    : "Without a music library, downloads go to your device. A download that fails is deleted at once."}
               </p>
             </section>
           </div>

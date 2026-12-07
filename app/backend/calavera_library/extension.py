@@ -40,8 +40,9 @@ class LibraryExtension:
         self._get_settings: Callable[[], LibrarySettings] | None = None
 
     @classmethod
-    def from_env(cls) -> LibraryExtension:
-        return cls(load_config())
+    def from_env(cls, library_dir: Path) -> LibraryExtension:
+        """The library in `library_dir`, with the media server from the environment."""
+        return cls(load_config(library_dir))
 
     def make_jobs(self, config: Config, db: Database, catalog: Catalog, wrapper: WrapperClient, get_settings) -> LibraryJobs:
         self._staging, self._catalog, self._get_settings = config.staging_dir, catalog, get_settings

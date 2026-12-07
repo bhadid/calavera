@@ -3,21 +3,21 @@ from pathlib import Path
 
 import pytest
 
-from editions import FULL
+from variants import LIBRARY
 
-# The kiosk edition has no music library: its tests are not even collected,
-# and tests elsewhere marked `library` are skipped.
-collect_ignore = [] if FULL else ["library"]
+# Run without a library (CALAVERA_TEST_LIBRARY=0), the library's own tests
+# are not even collected, and tests elsewhere marked `library` are skipped.
+collect_ignore = [] if LIBRARY else ["library"]
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "library: needs the music library (the full edition)")
+    config.addinivalue_line("markers", "library: needs the music library")
 
 
 def pytest_collection_modifyitems(config, items):
-    if FULL:
+    if LIBRARY:
         return
-    skip = pytest.mark.skip(reason="the kiosk edition has no music library")
+    skip = pytest.mark.skip(reason="run without a music library")
     for item in items:
         if item.get_closest_marker("library"):
             item.add_marker(skip)

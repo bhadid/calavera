@@ -16,7 +16,7 @@ which belong to your network and are not in this repository.
 - [Operating](#operating)
 - [Updating](#updating)
 - [Moving to another host, or retiring one](#moving-to-another-host-or-retiring-one)
-- [Kiosk edition](#kiosk-edition)
+- [Keeping nothing](#keeping-nothing)
 - [Troubleshooting](#troubleshooting)
 
 ## Before you start
@@ -39,10 +39,10 @@ which belong to your network and are not in this repository.
 | Address the UI is published on | `192.168.1.20` or `127.0.0.1` | `BIND_ADDRESS` |
 | Port | `8080` | `WEB_PORT` |
 | Host names it is opened by (reverse proxy, local DNS) | `calavera.home.example` | `ALLOWED_HOSTS` |
-| Path of the music library **on the host** | `/mnt/music` | `LIBRARY_PATH` |
-| Numeric user and group that own the library's files | `1000` / `1000` | `PUID` / `PGID` |
+| Optional: path of the music library **on the host** | `/mnt/music` | `LIBRARY_PATH` |
+| Numeric user and group that own the files Calavera writes (with a library: the library's owner) | `1000` / `1000` | `PUID` / `PGID` |
 | Timezone | `Europe/Berlin` | `TZ` |
-| Optional: media server URL, user, password | `https://music.home.example`, `calavera` | `SUBSONIC_*` |
+| Optional, with a library: media server URL, user, password | `https://music.home.example`, `calavera` | `SUBSONIC_*` |
 | The Apple ID that signs in | – | typed into the UI, never into a file |
 
 ### Rules that hold for every install
@@ -77,6 +77,20 @@ stopping an instance that has a job running.
 ## 1. Prepare the host
 
 ### The music library
+
+Optional. Without one, Calavera downloads to your device (the browser saves
+each download as soon as it is ready); skip to [Staging](#staging). With
+one, finished albums are filed under `<LIBRARY_PATH>/<Artist>/<Album>/`, and
+`.env` needs two lines:
+
+```bash
+LIBRARY_PATH=/mnt/music
+COMPOSE_FILE=compose.yaml:compose.library.yaml
+```
+
+`compose.library.yaml` mounts the library into the container. `LIBRARY_PATH`
+without it stops the app at start, with a message saying so, rather than
+letting it run without the library.
 
 `LIBRARY_PATH` must exist, contain at least one entry and be writable by
 `PUID:PGID`. Calavera refuses to write to an empty folder, because an empty
@@ -191,7 +205,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.12.2 https://github.com/bhadid/calavera.git
+git clone --branch v0.13.0 https://github.com/bhadid/calavera.git
 cd calavera
 cp .env.example .env
 chmod 600 .env
@@ -205,11 +219,12 @@ Then edit `.env`:
 | `BIND_ADDRESS` | Address the UI is published on: the host's LAN IP, or `127.0.0.1`. Required. |
 | `WEB_PORT` | Port of the UI. Default `8080`. |
 | `ALLOWED_HOSTS` | Other host names the UI is opened by, comma-separated: a local DNS name, or the reverse proxy's host name. Requests for any other name are refused (protection against DNS rebinding). `BIND_ADDRESS`, `localhost` and `127.0.0.1` are always accepted. |
-| `LIBRARY_PATH` | The music library on the host. Required. Must exist, must not be empty, and be writable by `PUID:PGID`. |
+| `LIBRARY_PATH` | Optional: the music library on the host. Must exist, must not be empty, and be writable by `PUID:PGID`. Empty: downloads go to your device. |
+| `COMPOSE_FILE` | Which Compose files to use. `compose.yaml:compose.library.yaml` with a library; see [The music library](#the-music-library) and [Keeping nothing](#keeping-nothing). |
 | `STAGING_PATH` | Scratch space for downloads in progress. Default `./data/staging`. |
 | `TZ` | Timezone, e.g. `Europe/Berlin`. Used for times in the logs. |
-| `PUID` / `PGID` | Numeric owner of the files written to the library and to `data/`. |
-| `SUBSONIC_URL` / `SUBSONIC_USER` / `SUBSONIC_PASSWORD` | Optional, see [Media server scans](#4-media-server-scans). |
+| `PUID` / `PGID` | Numeric owner of the files written to `data/` and the library. |
+| `SUBSONIC_URL` / `SUBSONIC_USER` / `SUBSONIC_PASSWORD` | Optional, with a library: see [Media server scans](#4-media-server-scans). |
 
 `data/` and the staging folder must be writable by `PUID:PGID` too; if you
 ran `mkdir` as another user, `chown` them.
@@ -221,9 +236,9 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.12.2:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.13.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
-`compose.yaml`: the wrapper does not start without its three relaxed
+`compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
 
 ## 3. Behind a reverse proxy
@@ -276,7 +291,9 @@ bypass `INPUT` rules, so the rule goes into the `DOCKER-USER` chain.
 **Sharing a Docker network** with a proxy or media server in another
 Compose project needs no change to `compose.yaml`. A
 `compose.override.yaml` next to it is read automatically, and git ignores
-it, so updates leave it alone:
+it, so updates leave it alone. With `COMPOSE_FILE` set in `.env` (a
+library, say), it is not read automatically: add it at the end,
+`COMPOSE_FILE=compose.yaml:compose.library.yaml:compose.override.yaml`.
 
 ```yaml
 services:
@@ -365,7 +382,7 @@ What the test showed about oauth2-proxy with Pocket ID:
 
 ## 4. Media server scans
 
-A media server on another machine does not notice new files on a network
+With a library only. A media server on another machine does not notice new files on a network
 share. With a server that speaks the Subsonic API (Navidrome, gonic and
 others) set up, Calavera asks it to scan after each import. Set
 `SUBSONIC_URL`, `SUBSONIC_USER` and `SUBSONIC_PASSWORD` in `.env`.
@@ -424,8 +441,8 @@ Work through these in order; each one rules out a different part.
    curl -s http://<BIND_ADDRESS>:<WEB_PORT>/api/status | python3 -m json.tool
    ```
 
-   Expect `wrapper.ready: true`, `wrapper.auth.ok: true` and
-   `library.ok: true`.
+   Expect `wrapper.ready: true`, `wrapper.auth.ok: true` and, with a
+   library, `library.ok: true` (without one, `library: null`).
 3. **Proxy:** open the UI by its proxy URL, and on *Settings* change any
    setting and change it back. That is a change request through the
    proxy; a 403 or 421 points to [the proxy rules](#3-behind-a-reverse-proxy).
@@ -435,7 +452,7 @@ Work through these in order; each one rules out a different part.
    library*). The job runs through the Queue, and when it is ready the
    browser saves the file by itself. That proves the Apple session, the decryption keys and the
    FLAC conversion. Remove the job afterwards.
-6. **The library:** add one song or single you want anyway with *Add to
+6. **The library**, if there is one: add one song or single you want anyway with *Add to
    library*. It should end as *In library*, and appear under
    `<LIBRARY_PATH>/<Artist>/<Album>/` with the owner `PUID:PGID`, and in the
    media server after its scan.
@@ -483,6 +500,22 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.13.0 with a library
+
+The library is optional since 0.13.0, and `compose.yaml` no longer mounts
+it: add this line to `.env` before `docker compose up -d`:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.library.yaml
+```
+
+Without it the app does not start, and `docker compose logs app` says so.
+If you have a `compose.override.yaml`, add `:compose.override.yaml` at the
+end of that line, as `COMPOSE_FILE` turns off reading it automatically. An
+install of the former kiosk edition (`compose.kiosk.yaml`) uses
+`COMPOSE_FILE=compose.yaml:compose.in-memory.yaml` instead and leaves
+`LIBRARY_PATH` empty; plain `docker compose` commands then work for it too.
 
 ### Upgrading from 0.5.0 or older
 
@@ -567,58 +600,45 @@ step 1, `docker compose stop`, copy `data/calavera.db` to the new install's
 `data/` before its first start, and make it owned by the new `PUID:PGID`.
 Do not copy the `wrapper-session` volume; sign in again on the new host.
 
-## Kiosk edition
+## Keeping nothing
 
-Calavera without the music library: search, download, convert, and the
-download goes to your device. Nothing else. Use it where there is no library
-to fill, or where the server should keep as little as possible.
+Calavera without a library still keeps its queue, job logs and settings in
+`data/`, and downloads in staging until they are fetched or expire. To keep
+nothing instead, where the server should hold as little as possible:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.in-memory.yaml    # in .env, LIBRARY_PATH empty
+```
 
 What it keeps, and where:
 
-| | Full edition | Kiosk edition |
+| | Default | `compose.in-memory.yaml` |
 |---|---|---|
 | queue, job logs, settings | `data/calavera.db` | memory; gone after a restart |
 | downloads in progress, ready ones | `STAGING_PATH` | a RAM disk (4 GB); gone after a restart |
-| a download that failed | kept for `keep_files_days` | deleted at once |
-| the music library | `LIBRARY_PATH` | none; the image has no library code |
 | the Apple Music session | `wrapper-session` volume | the same (see below) |
 
 A download is saved by the browser that asked for it, as soon as it is ready
 (see *Downloading to your device* in the README); the Queue is only needed
-for one that browser did not get.
+for one that browser did not get. Settings are back to their defaults after
+a restart. "Delete after download" removes a download from the RAM disk 10
+minutes after your device got it.
 
-Settings are shared by every browser, as in the full edition, and are back
-to their defaults after a restart. "Delete after download" removes a
-download from the RAM disk 10 minutes after your device got it.
-
-Install as in [2. Install](#2-install), with `compose.kiosk.yaml`. In `.env`,
-`LIBRARY_PATH`, `STAGING_PATH` and `SUBSONIC_*` are not used:
-
-```bash
-docker compose -f compose.kiosk.yaml build
-docker compose -f compose.kiosk.yaml up -d
-```
-
-Use `-f compose.kiosk.yaml` for every `docker compose` command of this
-install. The file has the same project and service names as `compose.yaml`,
-so a reverse proxy or [a login in front](#a-login-in-front) works the same.
-It also means the two replace each other: switching from one to the other
-keeps the Apple session, and they never run side by side (one Apple account,
-one wrapper). The full edition's `data/` folder is left alone, so switching
-back brings its queue and settings back.
+Switching between the two keeps the Apple session, and `data/` is left
+alone, so switching back brings the queue and settings back.
 
 Limits:
 
 - One album at a time must fit on the RAM disk while it is converted: about
   2 GB for an hour of hi-res audio. For bigger downloads raise both the
-  `size` of `/staging` and `mem_limit` (the RAM disk counts against it).
+  `size` of `/ramdisk` and `mem_limit` (the RAM disk counts against it).
 - A restart (an update, a reboot) ends a running download and empties the
   queue.
 
 **The Apple session in RAM too.** By default the session stays on its
 volume, so you do not sign in again after every restart. To keep it in RAM
-as well, replace the `wrapper-session` line of the wrapper's `volumes` with
-the `tmpfs` line in the comment above it. Every restart of the wrapper then
+as well, uncomment the `wrapper` lines at the end of
+`compose.in-memory.yaml` (Docker Compose 2.24 or newer). Every restart of the wrapper then
 asks for a new sign-in (with a two-factor code). This switch was not tested
 with a sign-in yet.
 

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from calavera import api
 from calavera.config import Config
 
-import editions
+import variants
 
 IMMUTABLE = "public, max-age=31536000, immutable"
 
@@ -20,7 +20,7 @@ def make(tmp_path):
         static_dir=tmp_path / "static", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
         control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
     )
-    return TestClient(editions.create_app(config, tmp_path / "library"), base_url="http://localhost")
+    return TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
 
 def test_hashed_assets_are_kept_for_good(tmp_path):

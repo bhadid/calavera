@@ -70,7 +70,7 @@ class NewJobItem(BaseModel):
     # Song ids to download from an album link. Empty or absent: the whole album.
     track_ids: list[str] | None = Field(default=None, max_length=500)
     # "device": keep the files for the browser; "library": add them to the
-    # library (full edition only). Absent: the library if there is one.
+    # library (only with one). Absent: the library if there is one.
     destination: Literal["library", "device"] | None = None
 
 
@@ -280,7 +280,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         extra = await asyncio.to_thread(library.status) if library else {"library": None, "staging": {}}
         return {
             "version": __version__,
-            "edition": "full" if library else "kiosk",
+            "in_memory": config.data_dir is None,
             "wrapper": await wrapper.status(),
             "library": extra["library"],
             "staging": {**staging, **extra["staging"]},
