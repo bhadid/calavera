@@ -85,23 +85,20 @@ You need Linux on x86-64 with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.13.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.14.0 https://github.com/bhadid/calavera.git
 cd calavera
-cp .env.example .env      # then set BIND_ADDRESS at least
-chmod 600 .env
-mkdir -p data/staging
-docker compose build
-docker compose up -d
+docker compose up -d --build
+docker compose logs app | grep "setup code"
 ```
 
-Open `http://<BIND_ADDRESS>:<WEB_PORT>`, go to **Account** (the status pill in
-the top right) and sign in.
+Open `http://<this host>:8080`, choose Calavera's password with the setup
+code, then go to **Account** (the status pill in the top right) and sign in
+to Apple Music. Every setting is optional and lives in `.env`
+(see `.env.example`).
 
-**The UI has no login of its own.** Anyone who can reach it can queue
-downloads and start an Apple sign-in. Publish it on a trusted LAN address or on
-`127.0.0.1` behind your own reverse proxy, never on a public interface. The
-proxy can also ask for a login
-([a login in front](docs/DEPLOYMENT.md#a-login-in-front)).
+**Keep it on your own network.** The password guards a household install,
+over plain HTTP; for anything more, put a reverse proxy with HTTPS in front
+([behind a reverse proxy](docs/DEPLOYMENT.md#3-behind-a-reverse-proxy)).
 
 **With a music library**, set `LIBRARY_PATH` in `.env` and uncomment the
 `COMPOSE_FILE` line under it; finished albums then go into your library

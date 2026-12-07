@@ -27,8 +27,9 @@ from starlette.types import Receive, Scope, Send
 from pydantic import BaseModel, Field, ValidationError
 
 from . import __version__, audio, bundle, urls
+from .auth import COOKIE, SESSION_SECONDS, Auth, AuthError
 from .catalog import GROUPS, Catalog, CatalogError, NotInCatalog
-from .config import LOCAL_HOSTS, Config, host_name
+from .config import LOCAL_HOSTS, Config, host_name, is_ip
 from .config import load as load_config
 from .db import Database
 from .extension import Library
@@ -79,6 +80,25 @@ class NewJobs(BaseModel):
     urls: list[str] = Field(default_factory=list, max_length=50)
     destination: Literal["library", "device"] | None = None
     items: list[NewJobItem] = Field(default_factory=list, max_length=50)
+
+
+class Password(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class Setup(Password):
+    code: str = Field(min_length=1, max_length=20)
+
+
+class NewPassword(BaseModel):
+    current: str = Field(min_length=1, max_length=1024)
+    new: str = Field(min_length=1, max_length=1024)
+
+
+# Without a session, only these of the API answer: enough to load the page
+# and sign in. The page itself (index.html, /assets) is public too; it holds
+# nothing but the app.
+PUBLIC_API = {"/api/health", "/api/auth", "/api/auth/login", "/api/auth/setup"}
 
 
 class Login(BaseModel):
@@ -180,6 +200,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     memory = Memory()
     wrapper = WrapperClient(config.wrapper_url, config.supervisor_url, config.control_token_file)
     settings_model = library.settings_model if library else Settings
+    auth = Auth(db, enabled=config.login, env_password=config.password)
 
     def get_settings() -> Settings:
         return settings_model(**(db.get_kv(SETTINGS_KEY) or {}))
@@ -191,6 +212,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        auth.announce_setup()
         jobs.start()
         if library:
             library.start()
@@ -227,13 +249,15 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
 
     def guarded(request: Request) -> Response | None:
         """A refusal for a request that may not reach the app, or None."""
-        # The UI has no login. Without these checks any web page open in the
-        # user's browser could use it. A page on another site is refused by
-        # the Origin check. A page that rebinds its own domain to this
-        # address (DNS rebinding) passes that check, as both headers then name
-        # its domain; it is refused by the Host check.
+        # Without these checks any web page open in the user's browser could
+        # use it (and with the login off, or before it: the whole UI). A page
+        # on another site is refused by the Origin check, and its requests
+        # carry no session cookie (SameSite=Strict). A page that rebinds its
+        # own domain to this address (DNS rebinding) passes the Origin check,
+        # as both headers then name its domain; it is refused by the Host
+        # check. Then: the login, for the API.
         host = host_name(request.headers.get("host", ""))
-        if host not in allowed_hosts:
+        if host not in allowed_hosts and not is_ip(host):
             return PlainTextResponse(
                 f"Calavera does not answer to the host name {host!r}. If that is how you reach it, add it to "
                 "ALLOWED_HOSTS in .env and run: docker compose up -d", status_code=421)
@@ -246,7 +270,64 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
                 return error(411, "The request needs a Content-Length.")
             if length and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
                 return error(413, "The request is too large.")
+        path = request.url.path
+        if (path == "/api" or path.startswith("/api/")) and path not in PUBLIC_API and not signed_in(request):
+            # `login`: Calavera's own login; a 401 from a proxy in front lacks it.
+            return JSONResponse({"error": "Sign in to Calavera.", "login": True}, status_code=401)
         return None
+
+    def signed_in(request: Request) -> bool:
+        return not auth.enabled or auth.session_valid(request.cookies.get(COOKIE))
+
+    # -- login -------------------------------------------------------------------
+    def client(request: Request) -> str:
+        return request.client.host if request.client else "?"
+
+    def with_session(request: Request, token: str, body: dict | None = None) -> JSONResponse:
+        response = JSONResponse(body or {"ok": True})
+        secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, path="/", httponly=True, samesite="strict", secure=secure)
+        return response
+
+    @app.get("/api/auth")
+    async def auth_state(request: Request):
+        token = request.cookies.get(COOKIE)
+        state = await asyncio.to_thread(auth.state, token)
+        # Each page load renews the cookie, so it lasts as long as the session.
+        if auth.enabled and state["signed_in"] and token:
+            return with_session(request, token, state)
+        return state
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(request: Request, body: Setup):
+        try:
+            token = await asyncio.to_thread(auth.setup, body.code, body.password, client(request))
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        return with_session(request, token)
+
+    @app.post("/api/auth/login")
+    async def auth_login(request: Request, body: Password):
+        try:
+            token = await asyncio.to_thread(auth.login, body.password, client(request))
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        return with_session(request, token)
+
+    @app.post("/api/auth/logout")
+    async def auth_logout(request: Request):
+        await asyncio.to_thread(auth.end_session, request.cookies.get(COOKIE))
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @app.post("/api/auth/password")
+    async def auth_password(request: Request, body: NewPassword):
+        try:
+            await asyncio.to_thread(auth.change_password, body.current, body.new, request.cookies.get(COOKIE), client(request))
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        return {"ok": True}
 
     @app.middleware("http")
     async def _same_origin_only(request: Request, call_next):
@@ -425,7 +506,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
                         yield f"data: {json.dumps(event)}\n\n"
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
-                    if await request.is_disconnected():
+                    if await request.is_disconnected() or not signed_in(request):
                         break
             finally:
                 jobs.unsubscribe(queue)

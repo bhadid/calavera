@@ -5,8 +5,7 @@ Everything builds and runs in Docker; the host needs no Python or Node.
 ## Build and run
 
 ```bash
-cp .env.example .env            # point LIBRARY_PATH at a scratch folder with at least one entry in it
-mkdir -p data/staging
+cp .env.example .env            # optional; for a library, point LIBRARY_PATH at a scratch folder with at least one entry
 docker compose build
 docker compose up -d
 docker compose logs -f app
@@ -58,16 +57,17 @@ search from the URL, an artist page, the account page, and console errors
 after changing frontend dependencies or routing:
 
 Chrome and the script run on the host network and open the UI at
-`BIND_ADDRESS:WEB_PORT` from `.env`, a host name the UI always answers to
-(any other name, such as `app` on the compose network, gets 421). Chrome's
-debugging port stays on 127.0.0.1:
+`127.0.0.1:8080`, an IP address, which the UI always answers to (a name
+such as `app` on the compose network gets 421). With the login on, give the
+script the password as `PASSWORD`. Chrome's debugging port stays on
+127.0.0.1:
 
 ```bash
-BASE="http://$(sed -n 's/^BIND_ADDRESS=//p' .env):$(sed -n 's/^WEB_PORT=//p' .env)"
+BASE="http://127.0.0.1:8080"
 docker run -d --name chrome --network host --shm-size=512m zenika/alpine-chrome \
   --no-sandbox --disable-gpu --disable-dev-shm-usage \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --remote-allow-origins='*' about:blank
-docker run --rm --network host -e BASE="$BASE" -e CHROME_HOST=127.0.0.1 \
+docker run --rm --network host -e BASE="$BASE" -e CHROME_HOST=127.0.0.1 -e PASSWORD \
   -v "$PWD/scripts/browser-smoke.mjs":/t.mjs:ro node:22-alpine node /t.mjs
 docker rm -f chrome
 ```

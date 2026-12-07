@@ -53,7 +53,7 @@ def client(tmp_path):
     config = Config(
         data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
-        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
+        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", login=False,
     )
     client = TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")
     assert client.put("/api/settings", json={"storefront": "de"}).status_code == 200

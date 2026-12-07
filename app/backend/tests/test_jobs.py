@@ -46,7 +46,7 @@ def test_retry_keeps_the_log_of_the_earlier_run(tmp_path):
     config = Config(
         data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
-        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
+        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", login=False,
     )
     # Without `with`, the worker does not start: the job stays queued.
     client = TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")

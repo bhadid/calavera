@@ -150,6 +150,10 @@ class Database:
             row = self._conn.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def delete_kv(self, key: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM kv WHERE key = ?", (key,))
+
     def set_kv(self, key: str, value: Any) -> None:
         with self._lock:
             self._conn.execute(

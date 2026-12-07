@@ -108,7 +108,7 @@ def manager(tmp_path, catalog=None):
     config = Config(
         data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
-        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
+        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", login=False,
     )
     db = Database(tmp_path / "data" / "calavera.db")
     return variants.job_manager(config, tmp_path / "library", db, catalog or FakeCatalog()), db

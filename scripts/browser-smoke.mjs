@@ -7,8 +7,10 @@
 //
 //   BASE=http://127.0.0.1:8080 CHROME_HOST=127.0.0.1 node scripts/browser-smoke.mjs
 //
-// BASE must use a host name the UI answers to (BIND_ADDRESS, ALLOWED_HOSTS or
-// localhost); any other name gets 421.
+// BASE must use a host name the UI answers to (an IP address, ALLOWED_HOSTS
+// or localhost); any other name gets 421. With Calavera's own login on (the
+// default), PASSWORD is its password: the test checks the sign-in page, then
+// signs this Chrome in, and the session cookie serves every tab after.
 import dns from "node:dns/promises";
 const host = (await dns.lookup(process.env.CHROME_HOST ?? "chrome")).address;
 const base = process.env.BASE;
@@ -23,7 +25,7 @@ async function page(url) {
     if (d.method === "Log.entryAdded" && d.params.entry.level === "error") errors.push(d.params.entry.text.slice(0, 140)); };
   const send = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   await send("Runtime.enable"); await send("Log.enable");
-  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
+  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // Close the tab as well as the socket: every open tab keeps an event
   // stream to the app, and a browser allows only a few connections per site.
@@ -34,7 +36,17 @@ const text = `(document.querySelector("main")?.innerText || "").replace(/\\s+/g,
 const results = [];
 const check = (name, ok, detail) => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? "  | " + detail : ""}`); };
 
-let p = await page(base + "/nope"); await p.wait(3500);
+let p;
+if (process.env.PASSWORD) {
+  p = await page(base + "/"); await p.wait(2500);
+  check("the sign-in page renders", await p.ev(`!!document.querySelector("#gate-password")`), await p.ev(text));
+  const status = await p.ev(`fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: ${JSON.stringify(process.env.PASSWORD)} }) }).then((r) => r.status)`);
+  check("signing in works", status === 200, `HTTP ${status}`);
+  check("no errors on the sign-in page", p.errors.length === 0, p.errors.join(" ; ")); await p.close();
+}
+
+p = await page(base + "/nope"); await p.wait(3500);
 check("unknown path redirects to search, the start page", (await p.ev("location.pathname")) === "/search" && (await p.ev(`!!document.querySelector("input[type=search]")`)), await p.ev(text));
 await p.ev(`document.querySelector('.sidebar a[href="/settings"], .tabbar a[href="/settings"]').click()`); await p.wait(1500);
 check("menu click opens Settings", (await p.ev("location.pathname")) === "/settings" && /Convert to FLAC/i.test(await p.ev(`document.querySelector("main").innerText`)));

@@ -63,5 +63,8 @@ RUN python -m pytest -q tests && CALAVERA_TEST_LIBRARY=0 python -m pytest -q tes
 # --- app: the image that runs (the default target) --------------------------------
 FROM base AS app
 COPY --from=frontend /src/dist /app/static
+# A new Docker volume mounted here starts with this mode, so the app can
+# write to it whatever PUID it runs as. It is the container's only user.
+RUN mkdir -m 1777 /data /staging
 EXPOSE 8080
 CMD ["python", "-m", "calavera"]

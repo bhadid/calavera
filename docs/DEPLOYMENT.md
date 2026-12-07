@@ -36,7 +36,7 @@ which belong to your network and are not in this repository.
 
 | Value | Example | Goes into |
 |---|---|---|
-| Address the UI is published on | `192.168.1.20` or `127.0.0.1` | `BIND_ADDRESS` |
+| Optional: address the UI is published on (default: all of the host's) | `192.168.1.20` or `127.0.0.1` | `BIND_ADDRESS` |
 | Port | `8080` | `WEB_PORT` |
 | Host names it is opened by (reverse proxy, local DNS) | `calavera.home.example` | `ALLOWED_HOSTS` |
 | Optional: path of the music library **on the host** | `/mnt/music` | `LIBRARY_PATH` |
@@ -50,11 +50,12 @@ which belong to your network and are not in this repository.
 - **One Calavera per Apple ID, and one per library.** Stop the old instance
   before starting a new one that uses the same Apple ID or writes to the
   same library (see [Moving](#moving-to-another-host-or-retiring-one)).
-- **The UI has no login of its own.** Anyone who can reach it can queue
-  downloads and start an Apple sign-in. Publish it on a trusted LAN address,
-  or on `127.0.0.1` behind your own reverse proxy, which can also ask for a
-  login ([a login in front](#a-login-in-front)); never on a public
-  interface.
+- **Calavera asks for a password**, chosen on first start
+  ([Start and sign in](#5-start-and-sign-in)). Until it is chosen, anyone who
+  can reach the UI sees only the setup page, which needs the setup code from
+  the server's log. It is a household login over plain HTTP, not a front
+  door for the internet: keep the UI on your own network, or behind a reverse
+  proxy with HTTPS.
 - **Calavera never overwrites, renames or deletes anything in the library**
   ([library rules](../README.md#library-rules)). Nothing else in this guide
   writes there either: none of the steps below needs write access to the
@@ -141,8 +142,8 @@ that and then copies next to the album instead.
 import. It must be a folder of its own, never the library itself (Calavera
 refuses to write to the library if it is). Keep it on a local disk, not on the library's share: the import
 copies from staging to the library and reads every file back, which is
-twice the network traffic if both are on the NAS. The default
-`./data/staging` is fine.
+twice the network traffic if both are on the NAS. The default, the
+`staging` Docker volume, is fine.
 
 How much it needs depends on the quality: roughly, per hour of music,
 
@@ -205,29 +206,31 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.13.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.14.0 https://github.com/bhadid/calavera.git
 cd calavera
-cp .env.example .env
-chmod 600 .env
-mkdir -p data/staging
 ```
 
-Then edit `.env`:
+That is all that is required. Every setting is optional; without a `.env`,
+Calavera runs on port 8080 of every address of the host, downloads to your
+device, keeps its data in Docker volumes and asks for a password on first
+start. To change a setting, `cp .env.example .env`, `chmod 600 .env`, and
+uncomment what you need:
 
 | Variable | Meaning |
 |---|---|
-| `BIND_ADDRESS` | Address the UI is published on: the host's LAN IP, or `127.0.0.1`. Required. |
+| `BIND_ADDRESS` | Address the UI is published on: the host's LAN IP, or `127.0.0.1` behind a reverse proxy on this host. Default: every address. |
 | `WEB_PORT` | Port of the UI. Default `8080`. |
-| `ALLOWED_HOSTS` | Other host names the UI is opened by, comma-separated: a local DNS name, or the reverse proxy's host name. Requests for any other name are refused (protection against DNS rebinding). `BIND_ADDRESS`, `localhost` and `127.0.0.1` are always accepted. |
+| `ALLOWED_HOSTS` | Host names the UI is opened by, comma-separated: a local DNS name, or the reverse proxy's host name. Requests for any other name are refused (protection against DNS rebinding). IP addresses and `localhost` are always accepted. |
+| `APP_PASSWORD` | The login password, instead of choosing it in the UI. Needed with [Keeping nothing](#keeping-nothing), which forgets a chosen one at every restart. |
+| `LOGIN` | `off`: no login of Calavera's own, for an install behind a [login proxy](#a-login-in-front). |
 | `LIBRARY_PATH` | Optional: the music library on the host. Must exist, must not be empty, and be writable by `PUID:PGID`. Empty: downloads go to your device. |
 | `COMPOSE_FILE` | Which Compose files to use. `compose.yaml:compose.library.yaml` with a library; see [The music library](#the-music-library) and [Keeping nothing](#keeping-nothing). |
-| `STAGING_PATH` | Scratch space for downloads in progress. Default `./data/staging`. |
+| `DATA_PATH` | Folder for the queue, history and settings (`calavera.db`) instead of the `data` Docker volume, e.g. `./data`. Must be writable by `PUID:PGID`. |
+| `STAGING_PATH` | Folder for downloads in progress instead of the `staging` Docker volume, e.g. `./data/staging`; see [Staging](#staging). |
 | `TZ` | Timezone, e.g. `Europe/Berlin`. Used for times in the logs. |
-| `PUID` / `PGID` | Numeric owner of the files written to `data/` and the library. |
+| `PUID` / `PGID` | Numeric owner of the files Calavera writes: in the library, and in `DATA_PATH`/`STAGING_PATH`. Default `1000`. |
 | `SUBSONIC_URL` / `SUBSONIC_USER` / `SUBSONIC_PASSWORD` | Optional, with a library: see [Media server scans](#4-media-server-scans). |
 
-`data/` and the staging folder must be writable by `PUID:PGID` too; if you
-ran `mkdir` as another user, `chown` them.
 
 Build the images:
 
@@ -236,7 +239,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.13.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.14.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -305,15 +308,17 @@ networks:
     name: proxy          # the network the other project created
 ```
 
-`BIND_ADDRESS` is still required; set it to `127.0.0.1` if nothing should
-reach the UI except through that network.
+Set `BIND_ADDRESS` to `127.0.0.1` if nothing should reach the UI except
+through that network.
 
 ### A login in front
 
-Calavera has no login of its own, but a proxy that asks for one works in
-front of it, with no change to Calavera: for example oauth2-proxy or
+Calavera's own login is one household password. A proxy that asks for a
+login of its own works in front of it as well: for example oauth2-proxy or
 Authelia with an OpenID Connect provider such as Pocket ID (passkeys). It
-was tested with Caddy, oauth2-proxy and Pocket ID. What matters:
+was tested with Caddy, oauth2-proxy and Pocket ID. With such a proxy,
+`LOGIN=off` in `.env` turns Calavera's own login off, so you sign in once.
+What matters:
 
 - **Nothing may reach Calavera past the proxy.** Set `BIND_ADDRESS` to
   `127.0.0.1` and let the proxy reach it over a shared Docker network
@@ -416,8 +421,23 @@ docker compose up -d
 docker compose ps        # app: "healthy" after about 15 seconds
 ```
 
-Open `http://<BIND_ADDRESS>:<WEB_PORT>` (or the proxy's URL), go to
-**Account** (the status pill in the top right) and sign in with the Apple ID
+Open `http://<host>:8080` (or the proxy's URL). The first time, Calavera
+asks you to choose its password, with a setup code that shows you have
+access to the server:
+
+```bash
+docker compose logs app | grep "setup code"
+```
+
+The code is new at every start until a password is chosen. A sign-in lasts
+30 days from its last use; *Account → Calavera password* signs out and
+changes the password (which signs out every other browser). Forgot it:
+
+```bash
+docker compose exec app python -m calavera reset-password
+```
+
+Then go to **Account** (the status pill in the top right) and sign in with the Apple ID
 and password; a field for the two-factor code appears if Apple asks for one.
 The password is not stored. On a network you do not trust, sign in from the
 terminal instead:
@@ -435,10 +455,13 @@ Work through these in order; each one rules out a different part.
 1. **Containers:** `docker compose ps` shows both running and `app` as
    `healthy`.
 2. **Status:** in the UI, the pill reads *Signed in*, and the Queue page
-   shows no problem notice. Or, from the host:
+   shows no problem notice. Or, from the host, signed in with curl:
 
    ```bash
-   curl -s http://<BIND_ADDRESS>:<WEB_PORT>/api/status | python3 -m json.tool
+   curl -s -c cookies -H 'Content-Type: application/json' \
+     -d '{"password": "<password>"}' http://<host>:8080/api/auth/login
+   curl -s -b cookies http://<host>:8080/api/status | python3 -m json.tool
+   rm cookies
    ```
 
    Expect `wrapper.ready: true`, `wrapper.auth.ok: true` and, with a
@@ -469,8 +492,8 @@ docker compose down               # remove containers; session, queue and settin
 | What | Where | Kept by |
 |---|---|---|
 | Apple session | `wrapper-session` Docker volume | restarts, rebuilds, `down`; **not** `down -v` |
-| Queue, history, settings | `data/calavera.db` | everything except deleting `data/` |
-| Downloads in progress | `STAGING_PATH` | emptied after each import; kept files expire (see [Staging](#staging)) |
+| Queue, history, settings, the login | `data` Docker volume (or `DATA_PATH`) | restarts, rebuilds, `down`; **not** `down -v` |
+| Downloads in progress | `staging` Docker volume (or `STAGING_PATH`) | emptied after each import; kept files expire (see [Staging](#staging)) |
 
 Both containers restart by themselves after a reboot (`restart:
 unless-stopped`). A download running during a restart becomes
@@ -500,6 +523,22 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.14.0
+
+Calavera now has a login, and new installs keep their data in Docker
+volumes. Before `docker compose up -d`, add to `.env`:
+
+```bash
+DATA_PATH=./data
+```
+
+Otherwise Calavera starts with an empty queue and default settings (the old
+ones stay in `data/`: add the line and `docker compose up -d` again). Then
+open the UI and choose the password with the setup code from
+`docker compose logs app`, or set `APP_PASSWORD`. Behind a login proxy of
+your own, `LOGIN=off` keeps things as they were. `BIND_ADDRESS` is now
+optional (default: every address); keep yours.
 
 ### Upgrading to 0.13.0 with a library
 
@@ -589,32 +628,37 @@ use the same library as before.
    `-v` deletes the Apple session, so the old host cannot be started by
    accident with the same Apple ID later. Images tagged `:rollback` by an
    update are not removed by this; `docker image rm` them as well.
-3. Delete the cloned folder (it holds `.env`, `data/` and the staging
-   folder; nothing in it is part of the library). Remove the old host's
+3. Delete the cloned folder (it holds `.env`, and `data/` if you set
+   `DATA_PATH`; nothing in it is part of the library), and the `data` and
+   `staging` volumes: `docker volume rm calavera_data calavera_staging`. Remove the old host's
    entry from the reverse proxy if it is no longer used.
 
 Do this before signing in on the new host.
 
 **Keeping the queue history and settings** instead of starting empty: after
-step 1, `docker compose stop`, copy `data/calavera.db` to the new install's
-`data/` before its first start, and make it owned by the new `PUID:PGID`.
+step 1, `docker compose stop`, take `calavera.db` from its `DATA_PATH` (or
+`docker compose cp app:/data/calavera.db .`), and put it into the new
+install's data before its first start: its `DATA_PATH`, owned by its
+`PUID:PGID`, or `docker compose create app && docker compose cp calavera.db app:/data/`.
 Do not copy the `wrapper-session` volume; sign in again on the new host.
 
 ## Keeping nothing
 
-Calavera without a library still keeps its queue, job logs and settings in
-`data/`, and downloads in staging until they are fetched or expire. To keep
-nothing instead, where the server should hold as little as possible:
+Calavera without a library still keeps its queue, job logs, settings and
+login in its data, and downloads in staging until they are fetched or
+expire. To keep nothing instead, where the server should hold as little as
+possible:
 
 ```bash
 COMPOSE_FILE=compose.yaml:compose.in-memory.yaml    # in .env, LIBRARY_PATH empty
+APP_PASSWORD=...                                    # or choose one after every restart
 ```
 
 What it keeps, and where:
 
 | | Default | `compose.in-memory.yaml` |
 |---|---|---|
-| queue, job logs, settings | `data/calavera.db` | memory; gone after a restart |
+| queue, job logs, settings, the login | `data` volume | memory; gone after a restart |
 | downloads in progress, ready ones | `STAGING_PATH` | a RAM disk (4 GB); gone after a restart |
 | the Apple Music session | `wrapper-session` volume | the same (see below) |
 
@@ -624,7 +668,7 @@ for one that browser did not get. Settings are back to their defaults after
 a restart. "Delete after download" removes a download from the RAM disk 10
 minutes after your device got it.
 
-Switching between the two keeps the Apple session, and `data/` is left
+Switching between the two keeps the Apple session, and the data is left
 alone, so switching back brings the queue and settings back.
 
 Limits:
@@ -646,6 +690,9 @@ with a sign-in yet.
 
 | Symptom | Look at |
 |---|---|
+| No setup code in `docker compose logs app` | A password is already set: sign in, or reset it with `docker compose exec app python -m calavera reset-password`. With `APP_PASSWORD` set there is no setup. |
+| *Too many attempts* | Five wrong passwords or setup codes in five minutes; wait, then try again. |
+| After an upgrade to 0.14.0 the queue is empty | `DATA_PATH=./data` is missing in `.env`; see [Upgrading to 0.14.0](#upgrading-to-0140). |
 | A page says *Calavera does not answer to the host name …* (421) | Add that name to `ALLOWED_HOSTS` in `.env`, then `docker compose up -d`. |
 | *Cross-site request refused* (403) on every change | The reverse proxy changes the `Host` header; pass the original on. |
 | Queue shows no live progress behind a proxy | The proxy buffers `/api/events`; turn buffering off for it. |

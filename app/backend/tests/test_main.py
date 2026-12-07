@@ -24,6 +24,7 @@ def env(tmp_path, monkeypatch):
         "CALAVERA_DATA_DIR": tmp_path / "data", "CALAVERA_STAGING_DIR": tmp_path / "staging",
         "CALAVERA_STATIC_DIR": tmp_path / "none", "CALAVERA_WRAPPER_URL": "http://127.0.0.1:9",
         "CALAVERA_SUPERVISOR_URL": "http://127.0.0.1:9", "CALAVERA_CONTROL_TOKEN_FILE": tmp_path / "token",
+        "CALAVERA_LOGIN": "off",
     }.items():
         monkeypatch.setenv(key, str(value))
     for key in ("CALAVERA_LIBRARY_DIR", "CALAVERA_IN_MEMORY"):
@@ -93,7 +94,7 @@ def test_a_failed_job_loses_its_files_at_once(tmp_path):
     config = Config(
         data_dir=None, staging_dir=tmp_path / "staging", static_dir=tmp_path / "none",
         wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
-        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg",
+        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", login=False,
     )
     db = Database(None)
     db.insert_job({
