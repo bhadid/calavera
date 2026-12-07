@@ -30,10 +30,18 @@ updates:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
 
+  # Base images: new Python and Node versions are moved to on purpose, not
+  # by a bot. Python counts 3.12 -> 3.13 as minor; Node's odd majors are
+  # short-lived. Patch releases and new digests still come through.
   - package-ecosystem: docker
     directories: [/app, /wrapper]
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
