@@ -5,8 +5,8 @@
 #
 # requirements.txt is generated from this file and pins every package,
 # including sub-dependencies, to versions that fit together.
-fastapi==0.165.0
-uvicorn==0.54.0
+fastapi==0.165.1
+uvicorn==0.55.0
 httpx==0.29.0
 PyYAML==6.0.4
 mutagen==1.48.1
