@@ -208,7 +208,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.16.1 https://github.com/bhadid/calavera.git
+git clone --branch v0.16.2 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -241,7 +241,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.16.1:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.16.2:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -533,6 +533,14 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.16.2
+
+Nothing to do: `docker compose build` then `docker compose up -d`. The
+wrapper's log no longer shows the content keys 0.16.1 logged; to clear
+those from the log as well, the wrapper container has to be recreated
+(`docker compose up -d --force-recreate wrapper`), which keeps the Apple
+session.
 
 ### Upgrading to 0.16.1
 

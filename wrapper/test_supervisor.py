@@ -7,7 +7,7 @@ import unittest
 import os
 import tempfile
 
-from supervisor import AuthWatch, prepare_rootfs, redact_tokens
+from supervisor import AuthWatch, is_key_line, prepare_rootfs, redact_tokens
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
@@ -89,6 +89,13 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(redact_tokens("[INFO ] tokens dev=eyJraWQ.x music=ApAbc)"), "[INFO ] tokens dev=… music=…)")
         self.assertEqual(redact_tokens("[WARN ] using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)"), "[WARN ] using cached MUSIC_TOKEN (…)")
         self.assertEqual(redact_tokens(KEY_OK.splitlines()[1]), KEY_OK.splitlines()[1])
+
+    def test_content_keys_are_left_out(self):
+        head = "[INFO ] contentKey: long=604 chars, short=452 bytes (head 000501c0)"
+        self.assertEqual(redact_tokens(head), "[INFO ] contentKey: long=604 chars, short=452 bytes (head …)")
+        self.assertTrue(is_key_line("2026-12-08 19:12:53.575 [INFO ] short contentKey: AAUBwAAAAQ+abc/xyz=="))
+        self.assertFalse(is_key_line(head))
+        self.assertFalse(is_key_line(KEY_OK.splitlines()[1]))
 
 
 class RootfsTest(unittest.TestCase):
