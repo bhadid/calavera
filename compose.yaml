@@ -25,6 +25,7 @@ services:
     #   systempaths=unconfined  without it: "mount proc failed: Operation not permitted"
     # As a non-root user these do not reach the host: /proc/sys, sysrq-trigger
     # and the like stay read-only for it, also from inside its namespaces.
+    # More in docs/FAQ.md.
     cap_drop:
       - ALL
     # Upper bounds, well above normal use; they keep a runaway process from

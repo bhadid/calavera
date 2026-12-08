@@ -23,8 +23,8 @@ which belong to your network and are not in this repository.
 
 ### What the host needs
 
-- Linux on x86-64. ARM is not supported: the images fetch x86-64 builds
-  (amdl's binary, for one).
+- Linux on x86-64. ARM (a Raspberry Pi, for one) is not supported:
+  wrapper-lite exists for x86-64 only ([FAQ](FAQ.md#does-calavera-run-on-a-raspberry-pi-or-another-arm-machine)).
   Developed and in daily use on Debian 12.
 - Docker Engine with the Compose plugin (`docker compose version` works).
   Rootless Docker, Podman and SELinux hosts are untested.
