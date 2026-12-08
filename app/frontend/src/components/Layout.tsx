@@ -39,7 +39,7 @@ export function libraryState(status: Status | null): { tone: Tone; text: string 
   return status.library.ok ? { tone: "ok", text: `${bytes(status.library.free_bytes)} free` } : { tone: "bad", text: "Unavailable" };
 }
 
-export function State({ tone, text }: { tone: Tone; text: string }) {
+function State({ tone, text }: { tone: Tone; text: string }) {
   return (
     <span className={`state ${tone}`}>
       <span className="dot" aria-hidden="true" />

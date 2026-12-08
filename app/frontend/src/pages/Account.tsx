@@ -3,13 +3,22 @@ import { api, ApiError, type AuthState } from "../lib/api";
 import { dayAndTime, duration } from "../lib/format";
 import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
 import { Icon } from "../components/Icon";
-import { accountState, State } from "../components/Layout";
+import { accountState } from "../components/Layout";
 import { PasswordField } from "../components/PasswordField";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
 
 // Laid out as Settings: a heading above each tile, and rows with the text on
 // the left and the control on the right.
+
+/** "de" → "Germany" (in the browser's language), falling back to the code. */
+function storeName(code: string): string {
+  try {
+    return new Intl.DisplayNames(undefined, { type: "region" }).of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 function Countdown({ deadline }: { deadline: number }) {
   return <strong className="num">{duration(useSecondsLeft(deadline) * 1000)} min</strong>;
@@ -189,10 +198,10 @@ export function AccountPage() {
               <div>
                 <div className="setting">
                   <div className="setting-text">
-                    <strong><State {...account} /></strong>
+                    <strong className={`setting-state ${account.tone}`}>{account.text}</strong>
                     <span>
                       {wrapper.ready
-                        ? `Store: ${wrapper.regions.join(", ")}. Downloads are ready. The session is kept until Apple ends it.`
+                        ? "Downloads are ready. The session is kept until Apple ends it."
                         : expired
                           ? "The session has expired. Sign in again to keep downloading."
                           : wrapper.phase === "starting"
@@ -210,6 +219,15 @@ export function AccountPage() {
                     </div>
                   )}
                 </div>
+                {wrapper.ready && wrapper.regions.length > 0 && (
+                  <div className="setting">
+                    <div className="setting-text">
+                      <strong>Store</strong>
+                      <span>The catalogue that search and downloads use.</span>
+                    </div>
+                    <div className="setting-control setting-value">{wrapper.regions.map(storeName).join(", ")}</div>
+                  </div>
+                )}
 
                 {showForm && (
                   <div className="setting">

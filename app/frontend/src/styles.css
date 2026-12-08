@@ -2541,8 +2541,29 @@ div.banner {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
 }
-.setting-text strong .state {
-  font-weight: 600;
+/* A row whose title is a state (Account → Apple Music): the title as any
+   other, with the state's dot in its colour. */
+.setting-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.setting-state::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.setting-state.ok::before {
+  background: var(--good);
+}
+.setting-text .setting-state.ok {
+  color: var(--label);
+}
+.setting-value {
+  color: var(--label-2);
 }
 .section-title .btn {
   font-size: 0.9375rem;
