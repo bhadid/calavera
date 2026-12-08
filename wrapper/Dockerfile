@@ -14,7 +14,7 @@ FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a456
 ARG WRAPPER_REPO=https://github.com/WorldObservationLog/wrapper
 # The pinned wrapper-lite commit. Updating it: see docs/DEPLOYMENT.md, "The
 # pinned components" (.github/scripts/check-upstream.sh reads this line).
-ARG WRAPPER_REF=e51e370a6b0660ed9d722fff1add079098aeb935
+ARG WRAPPER_REF=c2d7f4eb7d658b2f8042a5c69a758e1e66260c20
 # Android NDK r23b and the SHA-256 of android-ndk-r23b-linux.zip (Google
 # publishes the SHA-1, f47ec4c4badd11e9f593a8450180884a927c330d, which this
 # file also matches). Change both together.
