@@ -46,7 +46,7 @@ as FLAC: into your own music library, or straight to your phone or laptop.
 
 ## Quick start
 
-You need Linux on x86-64 (not ARM, so no Raspberry Pi; see the
+You need Linux on x86-64 (not ARM; see the
 [FAQ](docs/FAQ.md)) with Docker Engine and the Compose plugin, and about
 1.5 GB for the images.
 
