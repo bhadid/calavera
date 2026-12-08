@@ -104,6 +104,7 @@ export interface AuthState {
 export const api = {
   authState: () => request<AuthState>("GET", "/auth"),
   setUp: (code: string, password: string) => request<unknown>("POST", "/auth/setup", { code, password }),
+  checkSetupCode: (code: string) => request<unknown>("POST", "/auth/setup-code", { code }),
   signIn: (password: string) => request<unknown>("POST", "/auth/login", { password }),
   signOut: () => request<unknown>("POST", "/auth/logout"),
   changePassword: (current: string, next: string) => request<unknown>("POST", "/auth/password", { current, new: next }),

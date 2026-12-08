@@ -155,3 +155,15 @@ def test_a_page_load_renews_the_cookie(tmp_path):
     assert "max-age" in http.get("/api/auth").headers["set-cookie"].lower()
     http.post("/api/auth/logout")
     assert "set-cookie" not in http.get("/api/auth").headers
+
+
+def test_the_setup_code_can_be_checked_before_the_password(tmp_path, capsys):
+    http = make(tmp_path)
+    http.get("/api/auth")
+    code = setup_code(capsys)
+    assert http.post("/api/auth/setup-code", json={"code": "AAAA-AAAA"}).status_code == 401
+    assert http.post("/api/auth/setup-code", json={"code": code.replace("-", "")}).status_code == 200
+    assert http.get("/api/auth").json()["configured"] is False  # checking sets nothing
+    for _ in range(auth_module.MAX_FAILURES):
+        http.post("/api/auth/setup-code", json={"code": "AAAA-AAAA"})
+    assert http.post("/api/auth/setup-code", json={"code": code}).status_code == 429

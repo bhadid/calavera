@@ -8,6 +8,7 @@ import { type AlbumLinkState, OtherReleasePill, QualityPill } from "../component
 import { Icon } from "../components/Icon";
 import { JobRing } from "../components/JobRing";
 import { BackBar } from "../components/Layout";
+import { Skeleton } from "../components/Skeleton";
 import { Notice, span, tint } from "../components/tiles";
 import { useHasLibrary, useLibraryProblem } from "../lib/store";
 
@@ -37,7 +38,7 @@ export function AlbumPage() {
     return (
       <div className="page">
         <BackBar />
-        <p className="empty">Loading…</p>
+        <Skeleton tiles={2} lines={4} heading={false} />
       </div>
     );
   }

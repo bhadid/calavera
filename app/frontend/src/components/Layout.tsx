@@ -108,29 +108,17 @@ export function Layout() {
               <State {...library} />
             </NavLink>
           )}
-          <div>
-            <span className="muted">Connection</span>
-            <State {...link} />
-          </div>
+          {/* Only when something is wrong: a live connection needs no line. */}
+          {link.tone !== "ok" && (
+            <div>
+              <span className="muted">Connection</span>
+              <State {...link} />
+            </div>
+          )}
         </div>
       </aside>
 
       <main className="main">
-        {signedOut ? (
-          <div className="connection" role="alert">
-            <Icon name="key" size={14} /> You were signed out.
-            <button type="button" onClick={() => window.location.reload()}>
-              Reload to sign in
-            </button>
-          </div>
-        ) : (
-          jobsLoaded &&
-          !connected && (
-            <div className="connection" role="status">
-              <Icon name="bolt" size={14} /> Connection lost. Reconnecting…
-            </div>
-          )
-        )}
         <div className="content">
           <Outlet />
         </div>
@@ -156,11 +144,30 @@ export function Layout() {
         ))}
       </nav>
 
+      {/* The app's own messages, as capsules over the page: a lasting state
+          (signed out, reconnecting) first, then the short ones (toasts). */}
       <div className="banners" role="status" aria-live="polite">
+        {signedOut ? (
+          <div className="banner banner-alert" role="alert">
+            <span className="banner-icon"><Icon name="lock" size={16} /></span>
+            <span className="banner-text">You were signed out.</span>
+            <button type="button" className="btn btn-filled" onClick={() => window.location.reload()}>
+              Sign in
+            </button>
+          </div>
+        ) : (
+          jobsLoaded &&
+          !connected && (
+            <div className="banner banner-alert">
+              <span className="banner-icon"><span className="spinner" aria-hidden="true" /></span>
+              <span className="banner-text">Connection lost. Reconnecting…</span>
+            </div>
+          )
+        )}
         {toasts.map((t) => (
           <button key={t.id} className={`banner banner-${t.kind}`} onClick={() => dismiss(t.id)} aria-label={`${t.message} Dismiss.`}>
-            <Icon name={BANNER_ICON[t.kind]} size={20} />
-            <span>{t.message}</span>
+            <span className="banner-icon"><Icon name={BANNER_ICON[t.kind]} size={16} /></span>
+            <span className="banner-text">{t.message}</span>
           </button>
         ))}
       </div>

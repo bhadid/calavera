@@ -11,6 +11,7 @@ import type { MediaServer, Settings, Storefront } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
 import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
+import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
 
 const RATES: { value: Settings["max_sample_rate"]; label: string }[] = [
@@ -249,7 +250,7 @@ export function SettingsPage() {
           </div>
         </form>
       ) : (
-        !error && <p className="empty">Loading…</p>
+        !error && <Skeleton tiles={3} lines={3} />
       )}
 
       {hasLibrary && (

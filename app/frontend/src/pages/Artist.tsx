@@ -4,6 +4,7 @@ import { useArtist } from "../lib/hooks/artist";
 import { AlbumTile } from "../components/AlbumTile";
 import { Icon } from "../components/Icon";
 import { BackBar } from "../components/Layout";
+import { Skeleton } from "../components/Skeleton";
 import { Cover, Notice, span, tint } from "../components/tiles";
 
 /**
@@ -18,7 +19,7 @@ export function ArtistPage() {
     return (
       <div className="page">
         <BackBar />
-        {error ? <Notice tone="bad" role="alert">{error}</Notice> : <p className="empty">Loading…</p>}
+        {error ? <Notice tone="bad" role="alert">{error}</Notice> : <Skeleton tiles={2} lines={3} heading={false} />}
       </div>
     );
   }
