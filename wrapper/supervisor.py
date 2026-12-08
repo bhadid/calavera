@@ -60,11 +60,22 @@ CODE_RE = re.compile(r"^\d{6}$")
 # music=ApA..." and "using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)".
 TOKEN_RE = re.compile(r"\b(dev|music)=[^\s)]+")
 CACHED_TOKEN_RE = re.compile(r"(TOKEN \()[^)]*\)")
+# Since c2d7f4e, /key logs each song's content key in full ("short
+# contentKey: <base64>"), and its first bytes on the line before ("(head
+# 000501c0)"). Key material: the first line is left out of the log, the
+# bytes are taken out of the second.
+KEY_LINE_RE = re.compile(r"\bshort contentKey: ")
+KEY_HEAD_RE = re.compile(r"(\(head )[0-9a-f]+\)")
 
 
 def redact_tokens(line: str) -> str:
-    """`line` without the parts of tokens wrapper-lite puts in its log."""
-    return CACHED_TOKEN_RE.sub(r"\1…)", TOKEN_RE.sub(r"\1=…", line))
+    """`line` without the parts of tokens and keys wrapper-lite puts in its log."""
+    return KEY_HEAD_RE.sub(r"\1…)", CACHED_TOKEN_RE.sub(r"\1…)", TOKEN_RE.sub(r"\1=…", line)))
+
+
+def is_key_line(line: str) -> bool:
+    """Whether `line` is wrapper-lite's log of a whole content key."""
+    return bool(KEY_LINE_RE.search(line))
 
 
 def ownership_problem() -> str | None:
@@ -227,7 +238,7 @@ class Supervisor:
 
     def _record(self, line: str) -> None:
         line = line.rstrip()
-        if not line:
+        if not line or is_key_line(line):
             return
         with self._lock:
             if self._redact:
