@@ -9,11 +9,19 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# Longest name for this Calavera; longer ones do not fit above the navigation.
+NAME_MAX = 30
 
 
 class Settings(BaseModel):
     model_config = {"extra": "ignore"}
+
+    # This Calavera's name, above the navigation and in the browser tab, for
+    # every browser. Empty: "Calavera". Shown on the sign-in page too, so it
+    # is public (GET /api/auth).
+    name: str = Field(default="", max_length=NAME_MAX)
 
     # Convert each ALAC track to FLAC and delete the ALAC file once the FLAC
     # has been verified to decode to identical audio.
@@ -34,3 +42,12 @@ class Settings(BaseModel):
     # Hours a download for the user's device waits in staging before its
     # files are deleted, when it is not downloaded (or the above is off).
     keep_ready_hours: int = Field(default=24, ge=1, le=168)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _tidy_name(cls, value: object) -> object:
+        # One line of text: control characters dropped, runs of white space
+        # made one space, none at either end.
+        if not isinstance(value, str):
+            return value
+        return " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())

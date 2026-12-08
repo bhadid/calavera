@@ -1,5 +1,5 @@
-// Apply a saved theme, accent colour and still background before first paint
-// to avoid a flash of the wrong one.
+// Apply a saved theme, accent colour, still background and the name of this
+// Calavera before first paint, to avoid a flash of the wrong one.
 try {
   var saved = localStorage.getItem("calavera-theme");
   if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
@@ -23,4 +23,11 @@ try {
   if (localStorage.getItem("calavera-backdrop") === "still") document.documentElement.dataset.backdrop = "still";
 } catch (e) {
   // Storage unavailable: the background moves.
+}
+try {
+  // This Calavera's name, kept by src/lib/name.ts.
+  var instanceName = localStorage.getItem("calavera-name");
+  if (instanceName) document.title = instanceName;
+} catch (e) {
+  // Storage unavailable: the tab shows Calavera until the name arrives.
 }

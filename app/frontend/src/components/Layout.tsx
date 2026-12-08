@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "../lib/accent"; // applies the saved accent and draws the tab icon
 import { leftReloadedPage } from "../lib/api";
 import { bytes } from "../lib/format";
+import { useInstanceName } from "../lib/name";
 import { useStore } from "../lib/store";
 import type { Status } from "../lib/types";
 import { Backdrop } from "./Backdrop";
@@ -69,13 +70,15 @@ export function Layout() {
     else leftReloadedPage();
   }, [location.pathname]);
 
+  const name = useInstanceName();
+
   return (
     <div className="app">
       <Backdrop />
       <aside className="sidebar">
-        <NavLink to="/search" className="brand" aria-label="Calavera, go to search">
+        <NavLink to="/search" className="brand" aria-label={`${name}, go to search`} title={name}>
           <DotsLogo size={34} />
-          Calavera
+          <span className="brand-name">{name}</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
           {NAV.map((item) => (
