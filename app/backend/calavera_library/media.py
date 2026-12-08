@@ -37,13 +37,18 @@ class MediaServerError(Exception):
 
 class MediaServer:
     def __init__(self, url: str, user: str, password: str, http: httpx.AsyncClient | None = None) -> None:
-        self.url = url.rstrip("/")
-        self.user = user
-        self._password = password
         self._http = http or httpx.AsyncClient(timeout=15.0)
         self._wake = asyncio.Event()
         self._waiting: list[Notify] = []
+        self._in_scan: list[Notify] = []  # the jobs the running scan is for
         self._task: asyncio.Task | None = None
+        self._started = False
+        self._set(url, user, password)
+
+    def _set(self, url: str, user: str, password: str) -> None:
+        self.url = url.rstrip("/")
+        self.user = user
+        self._password = password
         self.name = "the media server"  # until it says what it is
         # The latest scan's outcome, for the Settings page.
         self.last: dict[str, Any] | None = None
@@ -52,15 +57,51 @@ class MediaServer:
     def configured(self) -> bool:
         return bool(self.url and self.user and self._password)
 
+    @property
+    def password(self) -> str:
+        return self._password
+
+    def candidate(self, url: str, user: str, password: str) -> MediaServer:
+        """Other connection details to test before they are saved (on the
+        same HTTP client; never started)."""
+        return MediaServer(url, user, password, self._http)
+
+    def configure(self, url: str, user: str, password: str) -> None:
+        """Use other connection details from now on (empty ones: none). Scans
+        asked for meanwhile go to the new server."""
+        self._cancel()
+        self._set(url, user, password)
+        if self._started:
+            self._run()
+
     # -- lifecycle -----------------------------------------------------------------
     def start(self) -> None:
+        self._started = True
+        self._run()
+
+    def _run(self) -> None:
         if self.configured:
             self._task = asyncio.create_task(self._scan_forever(), name="media-server-scans")
+            if self._waiting:
+                self._wake.set()
+        else:
+            for notify in self._waiting:
+                notify("⚠ Could not have the library scanned: the media server was removed.")
+            self._waiting = []
 
-    async def stop(self) -> None:
+    def _cancel(self) -> None:
         if self._task:
             self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
+            # The jobs the stopped scan was for wait for the next server.
+            self._waiting = self._in_scan + self._waiting
+            self._in_scan = []
+
+    async def stop(self) -> None:
+        task, self._task = self._task, None
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         await self._http.aclose()
 
     # -- Subsonic ------------------------------------------------------------------
@@ -120,6 +161,7 @@ class MediaServer:
             await self._wake.wait()
             self._wake.clear()
             waiting, self._waiting = self._waiting, []
+            self._in_scan = waiting
             started = time.time()
             try:
                 await self._wait_while_scanning()  # a running scan may have missed the new files
@@ -134,6 +176,7 @@ class MediaServer:
             except Exception as e:  # a bug: keep the loop alive
                 message = f"Could not have the library scanned: unexpected error {e!r}"
                 self.last = {"ok": False, "message": message, "at": time.time()}
+            self._in_scan = []
             for notify in waiting:
                 notify(("✔ " if self.last and self.last["ok"] else "⚠ ") + message)
 

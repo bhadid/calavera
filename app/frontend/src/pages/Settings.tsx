@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useAccent } from "../lib/accent";
 import { useMovingBackdrop } from "../lib/backdrop";
 import { api, ApiError } from "../lib/api";
@@ -11,6 +11,7 @@ import type { MediaServer, Settings, Storefront } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
 import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
+import { PasswordField } from "../components/PasswordField";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
 
@@ -384,8 +385,9 @@ function DiscardKept({ bytesKept, jobs }: { bytesKept: number; jobs: number }) {
 
 /**
  * The media server Calavera asks to scan the library after each import, so
- * that new albums show up at once. Set up in .env only: the UI has no login,
- * so it never shows or takes the password.
+ * that new albums show up at once. Set up here (tested before it is saved),
+ * or in .env, which then wins and can't be changed here. The password is
+ * taken but never shown again.
  */
 function MediaServerTile({
   scanAfterImport,
@@ -395,16 +397,21 @@ function MediaServerTile({
   scanAfterImport: boolean | undefined;
   onScanAfterImport: (value: boolean) => void;
 }) {
+  const confirm = useConfirm();
   const [server, setServer] = useState<MediaServer | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [url, setUrl] = useState("");
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
 
   const load = () => api.mediaServer().then(setServer).catch(() => undefined);
   useEffect(() => {
     load();
   }, []);
 
-  async function run(action: () => Promise<{ ok: boolean; text: string }>) {
+  async function run(action: () => Promise<{ ok: boolean; text: string } | null>) {
     setBusy(true);
     setResult(null);
     try {
@@ -430,6 +437,81 @@ function MediaServerTile({
       return { ok: true, text: "Scan requested." };
     });
 
+  function edit() {
+    setUrl(server?.url ?? "");
+    setUser(server?.user ?? "");
+    setPassword("");
+    setResult(null);
+    setEditing(true);
+  }
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const r = await api.saveMediaServer(url, user, password);
+      setServer(r);
+      setEditing(false);
+      setPassword("");
+      return { ok: true, text: `Saved. Connected to ${r.server}${r.version ? ` ${r.version}` : ""}.` };
+    });
+  };
+  async function remove() {
+    const ok = await confirm({
+      title: "Remove the media server?",
+      message: "Calavera stops asking it to scan the library, and forgets its address, user and password.",
+      action: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    run(async () => {
+      setServer(await api.removeMediaServer());
+      setEditing(false);
+      return null;
+    });
+  }
+
+  const form = editing && (
+    <form className="setting-body form" onSubmit={save}>
+      <div>
+        <label className="field-label" htmlFor="media-url">Address</label>
+        <input id="media-url" className="field-input" type="url" inputMode="url" autoComplete="off" spellCheck={false}
+          placeholder="https://music.home.example" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus required />
+      </div>
+      <div className="form-two">
+        <div>
+          <label className="field-label" htmlFor="media-user">User</label>
+          <input id="media-user" className="field-input" autoComplete="off" autoCapitalize="off" spellCheck={false}
+            value={user} onChange={(e) => setUser(e.target.value)} required />
+        </div>
+        <div>
+          <label className="field-label" htmlFor="media-password">Password</label>
+          <PasswordField id="media-password" value={password} onChange={setPassword} autoComplete="off"
+            required={!server?.configured} placeholder={server?.configured ? "Unchanged" : undefined} />
+        </div>
+      </div>
+      <p className="help">
+        The user must be allowed to start scans (in Navidrome: an admin). Calavera tests the connection before it saves.
+      </p>
+      <div className="actions">
+        <button className="btn btn-filled btn-small" disabled={busy || !url.trim() || !user.trim() || (!server?.configured && !password)}>
+          {busy ? "Testing…" : "Test and save"}
+        </button>
+        <button type="button" className="btn btn-plain btn-small" onClick={() => { setEditing(false); setResult(null); }}>
+          Cancel
+        </button>
+        {server?.configured && (
+          <button type="button" className="btn btn-danger btn-small" disabled={busy} onClick={remove}>
+            Remove
+          </button>
+        )}
+      </div>
+    </form>
+  );
+  const message = result && (
+    <p className="help" role="status">
+      <span className={result.ok ? "ok" : "bad"}>{result.text}</span>
+    </p>
+  );
+
   return (
     <section className="tile" style={span(2, 4, 6)} aria-label="Media server">
       {!server ? (
@@ -453,34 +535,59 @@ function MediaServerTile({
               <span className="path">
                 {server.user} at {server.url}
               </span>
+              {server.from_env && <span>Set in .env (SUBSONIC_URL, ...); change it there.</span>}
             </div>
-            <div className="setting-control actions">
-              <button type="button" className="btn btn-gray btn-small" disabled={busy} onClick={test}>
-                Test connection
-              </button>
-              <button type="button" className="btn btn-gray btn-small" disabled={busy} onClick={scan}>
-                <Icon name="retry" size={16} />
-                Scan now
-              </button>
-            </div>
+            {!editing && (
+              <div className="setting-control actions">
+                <button type="button" className="btn btn-gray btn-small" disabled={busy} onClick={test}>
+                  Test connection
+                </button>
+                <button type="button" className="btn btn-gray btn-small" disabled={busy} onClick={scan}>
+                  <Icon name="retry" size={16} />
+                  Scan now
+                </button>
+                {!server.from_env && (
+                  <button type="button" className="btn btn-gray btn-small" disabled={busy} onClick={edit}>
+                    Change…
+                  </button>
+                )}
+              </div>
+            )}
+            {form}
           </div>
-          {result && (
-            <p className="help" role="status">
-              <span className={result.ok ? "ok" : "bad"}>{result.text}</span>
-            </p>
-          )}
+          {message}
           {server.last && (
             <p className="help">
               Last scan {atTime(server.last.at)}: <span className={server.last.ok ? "" : "bad"}>{server.last.message}</span>
             </p>
           )}
         </div>
-      ) : (
-        <p className="help">
-          Calavera can ask a media server that speaks the Subsonic API, such as Navidrome, to scan the library after each import, so
-          that new albums show up at once. Set <code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code> and <code>SUBSONIC_PASSWORD</code>{" "}
-          in <code>.env</code> (the user must be an admin) and run <code>docker compose up -d</code>.
+      ) : server.from_env ? (
+        <p className="help bad">
+          The media server in <code>.env</code> is incomplete: <code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code> and{" "}
+          <code>SUBSONIC_PASSWORD</code> are all needed. Then run <code>docker compose up -d</code>.
         </p>
+      ) : (
+        <div>
+          <div className="setting">
+            <div className="setting-text">
+              <strong>Media server</strong>
+              <span>
+                Calavera can ask a media server that speaks the Subsonic API, such as Navidrome, to scan the library after each
+                import, so that new albums show up at once.
+              </span>
+            </div>
+            {!editing && (
+              <div className="setting-control">
+                <button type="button" className="btn btn-gray btn-small" onClick={edit}>
+                  Set up…
+                </button>
+              </div>
+            )}
+            {form}
+          </div>
+          {message}
+        </div>
       )}
     </section>
   );

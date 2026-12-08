@@ -143,7 +143,7 @@ export interface Settings {
   keep_ready_hours: number;
   /** With a library only (these two). */
   keep_files_days?: number;
-  /** Ask the media server set up in .env to scan the library after each import. */
+  /** Ask the media server to scan the library after each import. */
   scan_after_import?: boolean;
 }
 
@@ -263,9 +263,11 @@ export interface SearchResults {
   artists: Artist[];
 }
 
-/** The media server scanned after each import (Subsonic API), set up in .env. */
+/** The media server scanned after each import (Subsonic API), set up under Settings or in .env. Its password never comes back. */
 export interface MediaServer {
   configured: boolean;
+  /** Set in .env (SUBSONIC_*): it can't be changed in the UI. */
+  from_env: boolean;
   url: string;
   user: string;
   /** The latest scan's outcome since Calavera started. */

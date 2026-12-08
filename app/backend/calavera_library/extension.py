@@ -6,9 +6,11 @@ import asyncio
 import shutil
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 
 from calavera import audio, bundle
 from calavera.api import attachment, audio_type
@@ -26,6 +28,16 @@ from .jobs import LibraryJobs
 from .media import MediaServer, MediaServerError
 from .settings import LibrarySettings
 
+# The media server set up in the UI: {"url", "user", "password"}. Subsonic's
+# sign-in needs the password itself, so it is stored as it is, like in .env.
+MEDIA_SERVER_KEY = "media_server"
+
+
+class MediaServerSetup(BaseModel):
+    url: str = Field(max_length=500)
+    user: str = Field(max_length=200)
+    password: str = Field(default="", max_length=500)
+
 
 class LibraryExtension:
     settings_model = LibrarySettings
@@ -34,6 +46,10 @@ class LibraryExtension:
         self._dir = library.library_dir
         self._library = library
         self.media = MediaServer(library.subsonic_url, library.subsonic_user, library.subsonic_password)
+        # Set in .env, the media server can't be changed in the UI; any of the
+        # three values counts, so that an incomplete .env isn't overruled.
+        self.media_from_env = bool(library.subsonic_url or library.subsonic_user or library.subsonic_password)
+        self._db: Database | None = None
         self._jobs: LibraryJobs | None = None
         self._staging: Path | None = None
         self._catalog: Catalog | None = None
@@ -46,6 +62,10 @@ class LibraryExtension:
 
     def make_jobs(self, config: Config, db: Database, catalog: Catalog, wrapper: WrapperClient, get_settings) -> LibraryJobs:
         self._staging, self._catalog, self._get_settings = config.staging_dir, catalog, get_settings
+        self._db = db
+        saved = db.get_kv(MEDIA_SERVER_KEY)
+        if saved and not self.media_from_env:
+            self.media.configure(saved["url"], saved["user"], saved["password"])
         self._jobs = LibraryJobs(config, self._library, db, catalog, wrapper, get_settings, self.media)
         return self._jobs
 
@@ -160,11 +180,53 @@ class LibraryExtension:
                 raise HTTPException(404, "No such job.")
             return job
 
-        # -- media server: set up in .env only: the UI has no login, so it
-        # never shows or takes the password.
+        # -- media server: set up under Settings, or in .env, which then wins.
+        # The password is taken but never given back.
+        def media_state() -> dict:
+            return {
+                "configured": media.configured, "from_env": self.media_from_env,
+                "url": media.url, "user": media.user, "last": media.last,
+            }
+
+        def require_ui_setup() -> None:
+            if self.media_from_env:
+                raise HTTPException(409, "The media server is set up in .env (SUBSONIC_URL, ...); change it there.")
+
         @app.get("/api/media-server")
         async def media_server():
-            return {"configured": media.configured, "url": media.url, "user": media.user, "last": media.last}
+            return media_state()
+
+        @app.put("/api/media-server")
+        async def save_media_server(body: MediaServerSetup):
+            """Test the connection details, and save and use them if they work.
+            An empty password keeps the saved one."""
+            require_ui_setup()
+            url = body.url.strip().rstrip("/")
+            parts = urlsplit(url)
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise HTTPException(422, "Enter the server's address with http:// or https://, e.g. https://music.home.example.")
+            user = body.user.strip()
+            if not user:
+                raise HTTPException(422, "Enter the user name.")
+            password = body.password or media.password
+            if not password:
+                raise HTTPException(422, "Enter the password.")
+            try:
+                found = await media.candidate(url, user, password).test()
+            except MediaServerError as e:
+                raise HTTPException(422, str(e)) from e
+            assert self._db is not None
+            self._db.set_kv(MEDIA_SERVER_KEY, {"url": url, "user": user, "password": password})
+            media.configure(url, user, password)
+            return {**media_state(), **found}
+
+        @app.delete("/api/media-server")
+        async def remove_media_server():
+            require_ui_setup()
+            assert self._db is not None
+            self._db.delete_kv(MEDIA_SERVER_KEY)
+            media.configure("", "", "")
+            return media_state()
 
         @app.post("/api/media-server/test")
         async def media_server_test():

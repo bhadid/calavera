@@ -7,12 +7,13 @@ import { Icon } from "./Icon";
  * inside the field (the sign-in), enabled with `canGo`.
  */
 export function PasswordField({
-  id, value, onChange, autoComplete, placeholder, autoFocus, minLength, label, round, go, canGo = true,
+  id, value, onChange, autoComplete, placeholder, autoFocus, minLength, label, round, go, canGo = true, required = true,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
-  autoComplete: "current-password" | "new-password";
+  /** "off" for another service's password, which the browser should not fill in with Calavera's. */
+  autoComplete: "current-password" | "new-password" | "off";
   placeholder?: string;
   autoFocus?: boolean;
   minLength?: number;
@@ -21,6 +22,7 @@ export function PasswordField({
   round?: boolean;
   go?: string;
   canGo?: boolean;
+  required?: boolean;
 }) {
   const [shown, setShown] = useState(false);
   return (
@@ -39,7 +41,7 @@ export function PasswordField({
         onChange={(e) => onChange(e.target.value)}
         autoFocus={autoFocus}
         minLength={minLength}
-        required
+        required={required}
       />
       <button
         type="button"

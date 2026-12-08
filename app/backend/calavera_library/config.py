@@ -11,7 +11,8 @@ from pathlib import Path
 class LibraryConfig:
     library_dir: Path       # the music library (import destination); CALAVERA_LIBRARY_DIR
     # A media server to scan the library after each import (Subsonic API,
-    # e.g. Navidrome). Off unless all three are set; see media.py.
+    # e.g. Navidrome), set in the environment. Off unless all three are set;
+    # any of them locks it against changes in the UI. See media.py.
     subsonic_url: str = ""
     subsonic_user: str = ""
     subsonic_password: str = ""

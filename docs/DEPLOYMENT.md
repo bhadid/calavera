@@ -42,7 +42,7 @@ which belong to your network and are not in this repository.
 | Optional: path of the music library **on the host** | `/mnt/music` | `LIBRARY_PATH` |
 | Numeric user and group that own the files Calavera writes (with a library: the library's owner) | `1000` / `1000` | `PUID` / `PGID` |
 | Timezone | `Europe/Berlin` | `TZ` |
-| Optional, with a library: media server URL, user, password | `https://music.home.example`, `calavera` | `SUBSONIC_*` |
+| Optional, with a library: media server URL, user, password | `https://music.home.example`, `calavera` | typed into *Settings → Media server*, or `SUBSONIC_*` |
 | The Apple ID that signs in | – | typed into the UI, never into a file |
 
 ### Rules that hold for every install
@@ -68,8 +68,10 @@ who owns the install:
 
 - **Signing in to Apple** needs their Apple ID password and a two-factor
   code from their device. Hand them the URL of the Account page.
-- **Secrets** (`SUBSONIC_PASSWORD`) come from them. Put them only into
-  `.env` (mode `600`), never into a commit, an issue or a log.
+- **Secrets** (the media server's password) come from them. They can type
+  it into *Settings → Media server* themselves; if it goes into `.env`
+  (`SUBSONIC_PASSWORD`), keep that file at mode `600`. Never put it into a
+  commit, an issue or a log.
 
 Do not run `docker compose down -v` on an instance that works (it deletes the
 Apple session), do not write to the library path yourself, and ask before
@@ -206,7 +208,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.14.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.15.0 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -229,7 +231,7 @@ uncomment what you need:
 | `STAGING_PATH` | Folder for downloads in progress instead of the `staging` Docker volume, e.g. `./data/staging`; see [Staging](#staging). |
 | `TZ` | Timezone, e.g. `Europe/Berlin`. Used for times in the logs. |
 | `PUID` / `PGID` | Numeric owner of the files Calavera writes: in the library, and in `DATA_PATH`/`STAGING_PATH`. Default `1000`. |
-| `SUBSONIC_URL` / `SUBSONIC_USER` / `SUBSONIC_PASSWORD` | Optional, with a library: see [Media server scans](#4-media-server-scans). |
+| `SUBSONIC_URL` / `SUBSONIC_USER` / `SUBSONIC_PASSWORD` | Optional, with a library: the media server, instead of setting it up in the UI; see [Media server scans](#4-media-server-scans). |
 
 
 Build the images:
@@ -239,7 +241,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.14.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.15.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -389,10 +391,16 @@ What the test showed about oauth2-proxy with Pocket ID:
 
 With a library only. A media server on another machine does not notice new files on a network
 share. With a server that speaks the Subsonic API (Navidrome, gonic and
-others) set up, Calavera asks it to scan after each import. Set
-`SUBSONIC_URL`, `SUBSONIC_USER` and `SUBSONIC_PASSWORD` in `.env`.
+others) set up, Calavera asks it to scan after each import. Set it up under
+*Settings → Media server → Set up…*: its address, a user and its password.
+Calavera tests the connection and saves it only if it works.
 
-`SUBSONIC_URL` is any address that the `app` container can reach:
+Or set `SUBSONIC_URL`, `SUBSONIC_USER` and `SUBSONIC_PASSWORD` in `.env`
+and run `docker compose up -d`, for an install that is set up without the
+UI. Values in `.env` win: the UI then shows the server but cannot change
+it. Remove the three lines to set it up in the UI instead.
+
+The address is any that the `app` container can reach:
 
 - **The media server's normal URL**, e.g. through your reverse proxy
   (`https://music.home.example`). This is the simplest choice. With
@@ -406,10 +414,12 @@ others) set up, Calavera asks it to scan after each import. Set
   traffic never leaves the host.
 
 The user must be allowed to start scans (in Navidrome: an admin); a
-separate user just for Calavera is a good idea. The password stays in
-`.env`; the UI never shows or takes it, and it is sent only as Subsonic's
-salted token, which can still be replayed by anyone who reads the traffic,
-so use `https` across a network you do not trust. A media server that
+separate user just for Calavera is a good idea. Subsonic's sign-in needs
+the password itself, so Calavera keeps it as it is: in `calavera.db` (the
+`data` volume) when set up in the UI, otherwise in `.env`. The UI takes the
+password but never shows it again. To the media server it is sent only as
+Subsonic's salted token, which can still be replayed by anyone who reads
+the traffic, so use `https` across a network you do not trust. A media server that
 cannot be reached never fails a job. [Using Calavera](USAGE.md#media-server-scans)
 describes how it behaves in use.
 
@@ -523,6 +533,13 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.15.0
+
+Nothing to do. The media server can now be set up under *Settings → Media
+server*. A media server in `.env` keeps working as before; to manage it in
+the UI instead, remove the three `SUBSONIC_*` lines, run
+`docker compose up -d`, and set it up there.
 
 ### Upgrading to 0.14.0
 

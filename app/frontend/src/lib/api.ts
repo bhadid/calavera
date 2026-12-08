@@ -112,6 +112,10 @@ export const api = {
   health: () => request<unknown>("GET", "/health"),
   status: () => request<Status>("GET", "/status"),
   mediaServer: () => request<MediaServer>("GET", "/media-server"),
+  /** Tests the details and saves them if they work; an empty password keeps the saved one. */
+  saveMediaServer: (url: string, user: string, password: string) =>
+    request<MediaServer & { server: string; version: string }>("PUT", "/media-server", { url, user, password }),
+  removeMediaServer: () => request<MediaServer>("DELETE", "/media-server"),
   testMediaServer: () => request<MediaServerTest>("POST", "/media-server/test"),
   scanMediaServer: () => request<{ ok: true }>("POST", "/media-server/scan"),
 

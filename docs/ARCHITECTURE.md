@@ -222,7 +222,8 @@ job runs from the start in merge mode ("Add missing tracks").
 Each stage is one method. A new stage is a new method called from `_run`.
 
 **Media server scan.** After a job imports anything, `_run` asks
-`media.MediaServer` (if `SUBSONIC_*` is set) for a scan and moves on. One
+`media.MediaServer` (if one is set up, under Settings or with `SUBSONIC_*`)
+for a scan and moves on. One
 background task runs the scans: it waits for a scan that is already running
 (it may have missed the new folder), calls Subsonic's `startScan`, and polls
 `getScanStatus` until the scan is over, then writes the outcome into the
@@ -250,7 +251,7 @@ contaminate the next one.
 |---|---|---|
 | Apple session | `wrapper-session` volume | `docker compose down -v` |
 | Supervisor control token | `control` volume | same; recreated on start |
-| Queue, history, logs, settings, password hash, sessions | `/data/calavera.db` (SQLite, WAL; the `data` volume or `DATA_PATH`) | the file is deleted |
+| Queue, history, logs, settings, password hash, sessions, the media server set up in the UI (with its password) | `/data/calavera.db` (SQLite, WAL; the `data` volume or `DATA_PATH`) | the file is deleted |
 | Downloads in progress | `STAGING_PATH/<job id>/` | job finishes or is discarded; kept files of jobs that did not import expire after `keep_files_days`, device downloads after `keep_ready_hours` |
 
 On start, jobs found in `running` state are marked `interrupted`. The sweeper
@@ -427,6 +428,12 @@ to it.
 - State-changing requests whose `Origin` header names another site are
   refused, so a web page open in the same browser cannot drive Calavera.
   Their bodies are limited to 64 KiB and must state their length.
+- The media server's password (`calavera_library/extension.py`) is taken
+  by `PUT /api/media-server` but never sent back. Subsonic's sign-in needs
+  the password itself, so the database keeps it as it is, like `.env`
+  would; encrypting it would need a key stored next to it. Before saving,
+  Calavera tests the details, so a signed-in user can have it send a few
+  Subsonic requests to an address of their choosing.
 - Catalogue ids in addresses must be digits before they go into a request
   to Apple.
 - An event stream ends after five minutes, so after a sign-out at the login

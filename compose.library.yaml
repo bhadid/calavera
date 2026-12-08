@@ -9,7 +9,8 @@ services:
   app:
     environment:
       # Optional: a media server (Subsonic API, e.g. Navidrome) to scan the
-      # library after each import.
+      # library after each import. Usually set up under Settings instead;
+      # set here, it wins over the UI.
       CALAVERA_SUBSONIC_URL: ${SUBSONIC_URL:-}
       CALAVERA_SUBSONIC_USER: ${SUBSONIC_USER:-}
       CALAVERA_SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:-}
