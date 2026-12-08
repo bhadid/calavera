@@ -208,7 +208,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.16.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.16.1 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -241,7 +241,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.16.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.16.1:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
 `compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
 options (`compose.yaml` explains each).
@@ -534,6 +534,12 @@ settings are kept. Then run checks 2 and 5 from
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
 
+### Upgrading to 0.16.1
+
+Nothing to do, but the wrapper is rebuilt, which takes several minutes:
+`docker compose build` then `docker compose up -d`. The Apple session is
+kept.
+
 ### Upgrading to 0.16.0
 
 Nothing to do. Your Calavera can now have a name of its own, under
@@ -600,7 +606,7 @@ always gets the same components:
 
 | Component | Pin | Where |
 |---|---|---|
-| wrapper-lite | commit `e51e370a6b0660ed9d722fff1add079098aeb935` | `wrapper/Dockerfile` → `ARG WRAPPER_REF` |
+| wrapper-lite | commit `c2d7f4eb7d658b2f8042a5c69a758e1e66260c20` | `wrapper/Dockerfile` → `ARG WRAPPER_REF` |
 | amdl | release `v0.1.4` + SHA-256 of the binary | `app/Dockerfile` → `ARG AMDL_VERSION`, `ARG AMDL_SHA256` |
 | ffmpeg | static 7.1, image digest | `app/Dockerfile` |
 | Python packages | direct ones in `requirements.in`, full lock generated | `app/backend/requirements.txt` |
