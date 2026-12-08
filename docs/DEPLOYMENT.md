@@ -57,7 +57,7 @@ which belong to your network and are not in this repository.
   door for the internet: keep the UI on your own network, or behind a reverse
   proxy with HTTPS.
 - **Calavera never overwrites, renames or deletes anything in the library**
-  ([library rules](../README.md#library-rules)). Nothing else in this guide
+  ([library rules](USAGE.md#library-rules)). Nothing else in this guide
   writes there either: none of the steps below needs write access to the
   library from outside the container.
 
@@ -410,9 +410,8 @@ separate user just for Calavera is a good idea. The password stays in
 `.env`; the UI never shows or takes it, and it is sent only as Subsonic's
 salted token, which can still be replayed by anyone who reads the traffic,
 so use `https` across a network you do not trust. A media server that
-cannot be reached never fails a job. The README's
-[Media server scans](../README.md#media-server-scans) section describes how
-it behaves in use.
+cannot be reached never fails a job. [Using Calavera](USAGE.md#media-server-scans)
+describes how it behaves in use.
 
 ## 5. Start and sign in
 
@@ -430,14 +429,15 @@ docker compose logs app | grep "setup code"
 ```
 
 The code is new at every start until a password is chosen. A sign-in lasts
-30 days from its last use; *Account → Calavera password* signs out and
-changes the password (which signs out every other browser). Forgot it:
+30 days from its last use. Under *Account → Calavera*, *Change…* changes
+the password (which signs out every other browser) and *Sign out* signs out
+this browser. Forgot it:
 
 ```bash
 docker compose exec app python -m calavera reset-password
 ```
 
-Then go to **Account** (the status pill in the top right) and sign in with the Apple ID
+Then go to **Account** in the menu and sign in with the Apple ID
 and password; a field for the two-factor code appears if Apple asks for one.
 The password is not stored. On a network you do not trust, sign in from the
 terminal instead:
@@ -446,7 +446,7 @@ terminal instead:
 docker compose exec wrapper python3 /app/supervisor.py login
 ```
 
-More in the README under [Signing in](../README.md#signing-in).
+More in [Using Calavera](USAGE.md#signing-in).
 
 ## 6. Check that it works
 
@@ -663,7 +663,7 @@ What it keeps, and where:
 | the Apple Music session | `wrapper-session` volume | the same (see below) |
 
 A download is saved by the browser that asked for it, as soon as it is ready
-(see *Downloading to your device* in the README); the Queue is only needed
+(see [Downloading to your device](USAGE.md#downloading-to-your-device)); the Queue is only needed
 for one that browser did not get. Settings are back to their defaults after
 a restart. "Delete after download" removes a download from the RAM disk 10
 minutes after your device got it.

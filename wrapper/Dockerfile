@@ -12,7 +12,7 @@
 # updates to both.
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS build
 ARG WRAPPER_REPO=https://github.com/WorldObservationLog/wrapper
-# The pinned wrapper-lite commit. Updating it: see README, "Updating the
+# The pinned wrapper-lite commit. Updating it: see docs/DEPLOYMENT.md, "The
 # pinned components" (.github/scripts/check-upstream.sh reads this line).
 ARG WRAPPER_REF=e51e370a6b0660ed9d722fff1add079098aeb935
 # Android NDK r23b and the SHA-256 of android-ndk-r23b-linux.zip (Google
@@ -57,7 +57,8 @@ COPY supervisor.py /app/supervisor.py
 # - rootfs/data and /control: the mount points of the two volumes. Docker
 #   copies this ownership into a new, empty named volume, so fresh installs
 #   need no further step. Volumes from Calavera 0.5.0 or older hold
-#   root-owned files: see README, "Upgrading from 0.5.0 or older".
+#   root-owned files: see docs/DEPLOYMENT.md,
+#   "Upgrading from 0.5.0 or older".
 RUN chmod +x /app/wrapper-lite-rootless \
     && mkdir -p /app/rootfs/dev /app/rootfs/proc /app/rootfs/data /app/rootfs/etc /control \
     && touch /app/rootfs/dev/urandom \
