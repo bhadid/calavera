@@ -142,9 +142,11 @@ the queue survives restarts. Tap an entry for its details, actions and log.
 - **Storage:** free space on the library's and staging's disks, and how
   long downloaded files are kept.
 - **Media server:** see [below](#media-server-scans).
-- **Appearance:** light, dark or automatic, the accent colour (monochrome or
-  one of eight colours), and whether the background moves. These choices
-  are kept in your browser, not on the server.
+- **Appearance:** the name of your Calavera, above the navigation, in the
+  browser tab and on the sign-in page, for every browser (empty: Calavera).
+  Then light, dark or automatic, the accent colour (monochrome or one of
+  eight colours), and whether the background moves: these choices are kept
+  in your browser, not on the server.
 
 ## Library rules
 

@@ -73,7 +73,7 @@ app/
     src/
       main.tsx, App.tsx   entry and routes
       lib/                api client, types, store (jobs, status, toasts), theme,
-                          accent colour
+                          accent colour, the instance's name
       lib/hooks/          page logic: search, album selection, artist pages,
                           adding links, job actions, settings, sign-in
       components/         Layout (sidebar, tab bar, banners), tiles (grid spans,

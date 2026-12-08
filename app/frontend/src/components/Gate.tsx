@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type AuthState } from "../lib/api";
+import { setInstanceName, useInstanceName } from "../lib/name";
 import { Backdrop } from "./Backdrop";
 import { DotsLogo } from "./DotsLogo";
 import { PasswordField } from "./PasswordField";
@@ -19,9 +20,13 @@ const CODE_CHAR = "[A-HJ-NP-Z2-9]";
 export function Gate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const name = useInstanceName();
 
   useEffect(() => {
-    api.authState().then(setState, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
+    api.authState().then((s) => {
+      setInstanceName(s.name);
+      setState(s);
+    }, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
   }, []);
 
   if (state?.signed_in) return <>{children}</>;
@@ -32,11 +37,11 @@ export function Gate({ children }: { children: ReactNode }) {
         <DotsLogo size={112} />
         {failed ? (
           <>
-            <h1>Calavera</h1>
+            <h1>{name}</h1>
             <p className="gate-error" role="alert">{failed}</p>
           </>
         ) : !state ? (
-          <h1>Calavera</h1>
+          <h1>{name}</h1>
         ) : state.configured ? (
           <SignIn />
         ) : (
@@ -99,10 +104,12 @@ function SignIn() {
   const [password, setPassword] = useState("");
   const [forgot, setForgot] = useState(false);
   const { error, busy, submit } = useSubmit(() => api.signIn(password), () => location.reload());
+  const name = useInstanceName();
   return (
     <form className="gate-form" onSubmit={submit}>
-      <h1>Calavera</h1>
-      {/* A user name, hidden, so that password managers file the password under Calavera. */}
+      <h1>{name}</h1>
+      {/* A user name, hidden, so that password managers file the password under
+          Calavera; always "calavera", so a new name keeps the saved password. */}
       <input type="text" name="username" autoComplete="username" value="calavera" readOnly hidden />
       <PasswordField id="gate-password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus
         label="Password" placeholder="Password" round go="Sign in" canGo={!busy && password.length > 0} />

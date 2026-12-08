@@ -351,6 +351,13 @@ a {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.brand-name {
+  /* A long name (Settings, Appearance) ends in "…"; the whole of it is in the tooltip. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dots-logo {
   display: block;
   flex: none;

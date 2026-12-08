@@ -131,6 +131,8 @@ export interface Storefront {
 }
 
 export interface Settings {
+  /** This Calavera's name, for every browser; empty: Calavera. */
+  name: string;
   flac: boolean;
   max_sample_rate: 44100 | 48000 | 96000 | 192000;
   language: string;

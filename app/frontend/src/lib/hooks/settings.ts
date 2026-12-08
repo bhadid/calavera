@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { setInstanceName } from "../name";
 import { useStore } from "../store";
 import type { Settings } from "../types";
 
@@ -17,6 +18,7 @@ export function useSettingsDraft() {
       .then((r) => {
         setSaved(r.settings);
         setDraft(r.settings);
+        setInstanceName(r.settings.name);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "The settings could not be loaded."));
   }, []);
@@ -34,6 +36,7 @@ export function useSettingsDraft() {
       const result = await api.saveSettings(draft);
       setSaved(result);
       setDraft(result);
+      setInstanceName(result.name);
       notify("Settings saved.", "success");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The settings could not be saved.");

@@ -39,7 +39,7 @@ def test_without_a_session_only_the_login_answers(tmp_path):
         assert http.get(path).status_code == 401, path
     assert http.post("/api/jobs", json={"urls": []}).status_code == 401
     assert http.get("/api/health").status_code == 200
-    assert http.get("/api/auth").json() == {"enabled": True, "configured": False, "from_env": False, "signed_in": False}
+    assert http.get("/api/auth").json() == {"enabled": True, "configured": False, "from_env": False, "signed_in": False, "name": ""}
 
 
 def test_first_password_needs_the_setup_code_from_the_log(tmp_path, capsys):
@@ -167,3 +167,15 @@ def test_the_setup_code_can_be_checked_before_the_password(tmp_path, capsys):
     for _ in range(auth_module.MAX_FAILURES):
         http.post("/api/auth/setup-code", json={"code": "AAAA-AAAA"})
     assert http.post("/api/auth/setup-code", json={"code": code}).status_code == 429
+
+
+def test_the_name_is_shown_before_signing_in(tmp_path, capsys):
+    http = make(tmp_path)
+    http.get("/api/auth")
+    code = setup_code(capsys)
+    assert http.post("/api/auth/setup", json={"code": code, "password": "long enough"}).status_code == 200
+    assert http.put("/api/settings", json={"name": "  Music at Home "}).status_code == 200
+    assert http.get("/api/settings").json()["settings"]["name"] == "Music at Home"
+    http.post("/api/auth/logout")
+    assert http.get("/api/settings").status_code == 401
+    assert http.get("/api/auth").json()["name"] == "Music at Home"

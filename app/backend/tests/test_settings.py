@@ -24,3 +24,16 @@ def test_invalid_values_are_rejected(field, value):
 @pytest.mark.parametrize("language", ["", "en-GB", "de-DE", "zh-Hans-CN", "ja"])
 def test_language_tags(language):
     assert Settings(language=language).language == language
+
+
+@pytest.mark.parametrize("raw,name", [
+    ("", ""), ("Jukebox", "Jukebox"), ("  Music  at\tHome \n", "Music at Home"), ("Bad\x00\x1b[31mName", "Bad[31mName"),
+    ("x" * 30, "x" * 30), ("   ", ""),
+])
+def test_name_is_one_tidy_line(raw, name):
+    assert Settings(name=raw).name == name
+
+
+def test_name_too_long_is_rejected():
+    with pytest.raises(ValidationError):
+        Settings(name="x" * 31)

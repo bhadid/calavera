@@ -297,6 +297,8 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     async def auth_state(request: Request):
         token = request.cookies.get(COOKIE)
         state = await asyncio.to_thread(auth.state, token)
+        # The name of this Calavera, for the sign-in page and the browser tab.
+        state["name"] = get_settings().name
         # Each page load renews the cookie, so it lasts as long as the session.
         if auth.enabled and state["signed_in"] and token:
             return with_session(request, token, state)

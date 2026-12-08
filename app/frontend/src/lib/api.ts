@@ -99,6 +99,8 @@ export interface AuthState {
   /** The password comes from .env and cannot be changed in the UI. */
   from_env: boolean;
   signed_in: boolean;
+  /** This Calavera's name (Settings, Appearance); empty: Calavera. */
+  name: string;
 }
 
 export const api = {

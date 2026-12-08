@@ -5,6 +5,7 @@ import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
 import { atTime, bytes, plural } from "../lib/format";
 import { useSettingsDraft } from "../lib/hooks/settings";
+import { DEFAULT_NAME, NAME_MAX } from "../lib/name";
 import { useHasLibrary, useStore } from "../lib/store";
 import { useTheme, type Theme } from "../lib/theme";
 import type { MediaServer, Settings, Storefront } from "../lib/types";
@@ -264,10 +265,23 @@ export function SettingsPage() {
       )}
 
       <h2 className="section-title">Appearance</h2>
-      {/* Kept in this browser, so outside the form above. */}
+      {/* Mostly kept in this browser, so outside the form above; the name is
+          a setting for every browser and joins that form (form=). */}
       <div className="bento bento-fit">
         <section className="tile" style={span(2, 4, 6)} aria-label="Appearance">
           <div>
+            {draft && (
+              <div className="setting">
+                <label className="setting-text" htmlFor="instance-name">
+                  <strong>Name</strong>
+                  <span>Above the navigation and in the browser tab, for every browser. Empty: {DEFAULT_NAME}.</span>
+                </label>
+                <div className="setting-control">
+                  <input id="instance-name" form="settings-form" className="field-input" autoComplete="off" spellCheck={false}
+                    maxLength={NAME_MAX} placeholder={DEFAULT_NAME} value={draft.name} onChange={(e) => set("name", e.target.value)} />
+                </div>
+              </div>
+            )}
             <div className="setting">
               <div className="setting-text">
                 <strong>Theme</strong>
