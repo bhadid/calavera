@@ -7,10 +7,7 @@
 A small, self-hosted web UI that downloads albums and songs from Apple Music
 as FLAC: into your own music library, or straight to your phone or laptop.
 
-<p>
-  <img src="docs/screenshots/search-dark.png" alt="Calavera's search page in the dark appearance, searching for D-Sturb: the top result Synchronised in its cover's colours with Add to library, beside a list of songs, each with an add button or a checkmark, an artist, and album tiles" width="560">
-  <img src="docs/screenshots/album-light.png" alt="Calavera's album page on a phone in the light appearance: Through My Veins by D-Sturb, 9 of 12 songs in the library, with a download button and Add 3 songs to library" width="200">
-</p>
+<img src="docs/screenshots/demo.gif" alt="A demo of Calavera in the dark appearance: searching for d-sturb, opening the album Through My Veins, whose page shows 9 of its 12 songs in the library, selecting all songs and unticking three, then pressing Download; the button's progress ring fills and Calavera reports Saving Through My Veins" width="720">
 
 ## What it does
 
