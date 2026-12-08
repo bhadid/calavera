@@ -85,17 +85,23 @@ services:
       CALAVERA_SUPERVISOR_URL: http://wrapper:12341
       CALAVERA_CONTROL_TOKEN_FILE: /control/token
       # Host names the UI answers to; any other is refused (DNS rebinding).
-      # localhost and 127.0.0.1 are always accepted.
-      CALAVERA_ALLOWED_HOSTS: "${BIND_ADDRESS},${ALLOWED_HOSTS:-}"
+      # IP addresses and localhost are always accepted.
+      CALAVERA_ALLOWED_HOSTS: "${BIND_ADDRESS:-},${ALLOWED_HOSTS:-}"
+      # The login: a password chosen in the UI on first start (with the
+      # setup code from `docker compose logs app`), or APP_PASSWORD.
+      # LOGIN=off only behind a login proxy of your own.
+      CALAVERA_LOGIN: ${LOGIN:-on}
+      CALAVERA_PASSWORD: ${APP_PASSWORD:-}
       # /library when LIBRARY_PATH is set, else empty: no library. Set without
       # compose.library.yaml, which mounts it, the app refuses to start
       # rather than quietly run without the library.
       CALAVERA_LIBRARY_DIR: ${LIBRARY_PATH:+/library}
     ports:
-      - "${BIND_ADDRESS:?set BIND_ADDRESS in .env}:${WEB_PORT:-8080}:8080"
+      - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8080}:8080"
     volumes:
-      - ./data:/data
-      - "${STAGING_PATH:-./data/staging}:/staging"
+      # Docker volumes unless DATA_PATH / STAGING_PATH name a folder.
+      - "${DATA_PATH:-data}:/data"
+      - "${STAGING_PATH:-staging}:/staging"
       - control:/control:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)"]
@@ -107,6 +113,8 @@ services:
 volumes:
   wrapper-session:
   control:
+  data:
+  staging:
 
 networks:
   default:

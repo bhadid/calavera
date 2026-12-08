@@ -250,7 +250,7 @@ contaminate the next one.
 |---|---|---|
 | Apple session | `wrapper-session` volume | `docker compose down -v` |
 | Supervisor control token | `control` volume | same; recreated on start |
-| Queue, history, logs, settings | `data/calavera.db` (SQLite, WAL) | the file is deleted |
+| Queue, history, logs, settings, password hash, sessions | `/data/calavera.db` (SQLite, WAL; the `data` volume or `DATA_PATH`) | the file is deleted |
 | Downloads in progress | `STAGING_PATH/<job id>/` | job finishes or is discarded; kept files of jobs that did not import expire after `keep_files_days`, device downloads after `keep_ready_hours` |
 
 On start, jobs found in `running` state are marked `interrupted`. The sweeper
@@ -404,13 +404,23 @@ to it.
 
 ## Security model
 
-- No user accounts. Protection is network placement (`BIND_ADDRESS`), or a
-  login proxy in front ([DEPLOYMENT.md](DEPLOYMENT.md#a-login-in-front)).
-  The API itself never answers 401 or with a redirect, so the frontend reads
-  either as "the sign-in in front ended" (`lib/api.ts`), shows *You were
-  signed out* and stops its event stream and polling until a reload.
-- Requests whose `Host` header is not `BIND_ADDRESS`, a name in
-  `ALLOWED_HOSTS` or `localhost`/`127.0.0.1` are refused with 421. This stops
+- One household password, no user accounts (`auth.py`). It is chosen in the
+  UI on first start with a one-time setup code that the app logs, or comes
+  from `CALAVERA_PASSWORD`. The database keeps its scrypt hash and the
+  SHA-256 of each session token; the browser holds the token in an
+  HttpOnly, SameSite=Strict cookie, valid 30 days from its last use.
+  Without a session every `/api` route but `PUBLIC_API` (health, the
+  sign-in) answers 401 with `"login": true`; the page itself is public. The
+  event stream ends when its session does. Wrong passwords and codes are
+  limited per client (5 in 5 minutes). `CALAVERA_LOGIN=off` drops all this
+  for a login proxy in front ([DEPLOYMENT.md](DEPLOYMENT.md#a-login-in-front)).
+- The frontend's `Gate` (`components/Gate.tsx`) renders the sign-in or setup
+  page until the browser is signed in; a 401 with `"login"` reloads into it.
+  Any other 401, or a redirect, comes from a login proxy: the frontend shows
+  *You were signed out* and stops its event stream and polling until a
+  reload (`lib/api.ts`).
+- Requests whose `Host` header is not an IP address, a name in
+  `ALLOWED_HOSTS` or `localhost` are refused with 421. This stops
   DNS rebinding: a page whose domain is made to resolve to Calavera's address
   sends its own domain as `Host` (and `Origin`), so the Origin check alone
   would let it through.

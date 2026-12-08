@@ -1,4 +1,5 @@
-"""Entry point: `python -m calavera`.
+"""Entry point: `python -m calavera` starts the app;
+`python -m calavera reset-password` forgets the login password.
 
 With CALAVERA_LIBRARY_DIR set, Calavera adds finished downloads to the music
 library there (calavera_library); without it, downloads go to the user's
@@ -11,8 +12,10 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from . import auth
 from .api import create_app
 from .config import load
+from .db import Database
 from .server import run
 
 NO_LIBRARY = (
@@ -39,7 +42,30 @@ def build_app() -> FastAPI:
     return create_app(config, library=LibraryExtension.from_env(Path(library_dir)))
 
 
+def command(argv: list[str]) -> int:
+    """The command line besides starting: reset-password."""
+    if argv != ["reset-password"]:
+        print("Usage: python -m calavera [reset-password]")
+        return 2
+    config = load()
+    if config.password:
+        print("The password is set in .env (APP_PASSWORD): change it there, then: docker compose up -d")
+        return 1
+    if config.db_path is None:
+        print("This Calavera keeps everything in memory: restart it (docker compose restart app), "
+              "then choose a new password with the setup code from: docker compose logs app")
+        return 1
+    db = Database(config.db_path)
+    auth.reset(db)
+    db.close()
+    print("The password is removed and every browser is signed out. Open Calavera and choose a new "
+          "password with the setup code from: docker compose logs app")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit(command(sys.argv[1:]))
     try:
         app = build_app()
     except LibraryMissing as e:

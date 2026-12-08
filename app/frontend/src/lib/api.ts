@@ -24,9 +24,10 @@ export class ApiError extends Error {
   }
 }
 
-// Calavera has no login of its own, and its API never answers 401 or with a
-// redirect. Either one comes from a login in front of it (a proxy such as
-// oauth2-proxy or Authelia): the sign-in there has ended.
+// A 401 marked `login` is Calavera's own login: the session ended (signed
+// out elsewhere, the password changed), and the page reloads to its sign-in.
+// Any other 401, or a redirect, comes from a login in front of Calavera (a
+// proxy such as oauth2-proxy or Authelia): the sign-in there has ended.
 export const SIGNED_OUT = "You were signed out. Reload the page to sign in again.";
 let signedOutListener: () => void = () => undefined;
 
@@ -49,11 +50,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError("Calavera could not be reached. Is it still running?", 0);
   }
+  const data = response.type === "opaqueredirect" ? null : await response.json().catch(() => null);
+  if (response.status === 401 && data && data.login === true) {
+    location.reload();
+    throw new ApiError("Sign in to Calavera.", 401);
+  }
   if (isSignedOut(response)) {
     signedOutListener();
     throw new ApiError(SIGNED_OUT, 401);
   }
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
     const message = (data && typeof data.error === "string" && data.error) || `Request failed (${response.status}).`;
     throw new ApiError(message, response.status, data);
@@ -86,7 +91,23 @@ export interface AddJobsResponse {
   rejected: { url: string; error: string }[];
 }
 
+export interface AuthState {
+  /** false: no login of Calavera's own (LOGIN=off). */
+  enabled: boolean;
+  /** Whether a password is set; until then, the first one needs the setup code. */
+  configured: boolean;
+  /** The password comes from .env and cannot be changed in the UI. */
+  from_env: boolean;
+  signed_in: boolean;
+}
+
 export const api = {
+  authState: () => request<AuthState>("GET", "/auth"),
+  setUp: (code: string, password: string) => request<unknown>("POST", "/auth/setup", { code, password }),
+  signIn: (password: string) => request<unknown>("POST", "/auth/login", { password }),
+  signOut: () => request<unknown>("POST", "/auth/logout"),
+  changePassword: (current: string, next: string) => request<unknown>("POST", "/auth/password", { current, new: next }),
+
   health: () => request<unknown>("GET", "/health"),
   status: () => request<Status>("GET", "/status"),
   mediaServer: () => request<MediaServer>("GET", "/media-server"),

@@ -15,7 +15,7 @@ def make(tmp_path, **extra):
     config = Config(
         data_dir=tmp_path / "data", staging_dir=tmp_path / "staging",
         static_dir=tmp_path / "none", wrapper_url="http://127.0.0.1:9", supervisor_url="http://127.0.0.1:9",
-        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", **extra,
+        control_token_file=tmp_path / "token", amdl_bin="amdl", ffmpeg_bin="ffmpeg", **{"login": False, **extra},
     )
     return TestClient(variants.create_app(config, tmp_path / "library"), base_url="http://localhost")
 
@@ -114,3 +114,12 @@ def test_an_event_stream_ends_after_its_lifetime(tmp_path, monkeypatch):
     with make(tmp_path) as http, http.stream("GET", "/api/events") as r:
         assert r.status_code == 200
         assert "retry:" in "".join(r.iter_text())  # returns: the stream ended
+
+
+def test_any_ip_address_is_accepted_as_host(tmp_path):
+    # Opened by the server's address without configuring it: a rebinding
+    # page's requests carry its domain name, never an address.
+    http = make(tmp_path)
+    for host in ("192.168.1.20:8080", "10.0.0.5", "[fd00::4]:8080"):
+        assert http.get("/api/health", headers={"host": host}).status_code == 200
+    assert http.get("/api/health", headers={"host": "evil.example"}).status_code == 421

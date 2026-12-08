@@ -7,6 +7,7 @@ calavera_library/config.py.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,17 @@ def host_name(value: str) -> str:
     return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
 
 
+def is_ip(host: str) -> bool:
+    """Whether a bare host name (see host_name) is an IP address. Requests by
+    IP address are always accepted: a DNS-rebinding page's requests carry its
+    own domain name, never an address."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class Config:
     # The database. None: in memory only, gone after a restart
@@ -47,6 +59,9 @@ class Config:
     # any other Host header are refused (DNS rebinding).
     allowed_hosts: tuple[str, ...] = ()
     api_docs: bool = False      # serve /api/docs, which loads assets from a CDN
+    # Calavera's own login (auth.py). Off: a login proxy in front does it.
+    login: bool = True
+    password: str = ""          # from the environment; empty: chosen in the UI
 
     @property
     def db_path(self) -> Path | None:
@@ -66,4 +81,6 @@ def load() -> Config:
         ffmpeg_bin=env("CALAVERA_FFMPEG_BIN", "ffmpeg"),
         allowed_hosts=tuple(h for h in map(host_name, env("CALAVERA_ALLOWED_HOSTS", "").split(",")) if h),
         api_docs=env("CALAVERA_API_DOCS", "") == "1",
+        login=env("CALAVERA_LOGIN", "on").strip().lower() not in ("off", "0", "false", "no"),
+        password=env("CALAVERA_PASSWORD", ""),
     )

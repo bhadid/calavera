@@ -9,8 +9,8 @@ services:
     environment:
       CALAVERA_IN_MEMORY: "1"
       CALAVERA_STAGING_DIR: /ramdisk
-    # Downloads go to a RAM disk of their own path; the data/ and staging
-    # folders of compose.yaml stay mounted but unused. (Not a RAM disk on
+    # Downloads go to a RAM disk of their own path; the data and staging
+    # volumes of compose.yaml stay mounted but unused. (Not a RAM disk on
     # /staging itself: when Compose recreates a container it keeps the old
     # container's mount at the same path, and would quietly go on using the
     # folder.) One download at a time must fit: an hour of hi-res audio is

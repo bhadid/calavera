@@ -2328,3 +2328,30 @@ button.row {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- Calavera's own sign-in (Gate), before the app ---------------------------------- */
+.gate {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  --pad: 24px;
+}
+.gate-card {
+  width: 100%;
+  max-width: 400px;
+  gap: 16px;
+}
+.gate-card h1 {
+  margin: 0;
+}
+.gate .code-input {
+  max-width: 100%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.gate .code-input::placeholder {
+  text-transform: none;
+  letter-spacing: 0.12em;
+}

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, ApiError, type AuthState } from "../lib/api";
 import { dayAndTime, duration } from "../lib/format";
 import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
 import { Icon } from "../components/Icon";
@@ -7,6 +8,74 @@ import { Notice, span } from "../components/tiles";
 
 function Countdown({ deadline }: { deadline: number }) {
   return <strong className="num">{duration(useSecondsLeft(deadline) * 1000)} min</strong>;
+}
+
+/** Calavera's own login: sign out, and change the password (unless it is set in .env). */
+function CalaveraLogin() {
+  const [auth, setAuth] = useState<AuthState | null>(null);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.authState().then(setAuth, () => undefined);
+  }, []);
+  if (!auth?.enabled) return null;
+
+  const change = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api.changePassword(current, next);
+      setCurrent("");
+      setNext("");
+      setMessage({ tone: "ok", text: "Password changed. Other browsers have to sign in again." });
+    } catch (err) {
+      setMessage({ tone: "bad", text: err instanceof ApiError ? err.message : "The password was not changed." });
+    }
+    setBusy(false);
+  };
+  const signOut = async () => {
+    await api.signOut().catch(() => undefined);
+    location.reload();
+  };
+
+  return (
+    <section className="tile" style={span(2, 4, 6)} aria-labelledby="calavera-login-heading">
+      <div className="tile-head" id="calavera-login-heading">
+        <Icon name="key" size={16} />
+        Calavera password
+      </div>
+      <p className="muted">
+        {auth.from_env
+          ? "The password is set in .env (APP_PASSWORD); change it there."
+          : "Every browser that opens Calavera signs in with it. A sign-in lasts 30 days from its last use."}
+      </p>
+      {!auth.from_env && (
+        <form className="form" onSubmit={change}>
+          <input type="text" name="username" autoComplete="username" value="calavera" readOnly hidden />
+          <div>
+            <label className="field-label" htmlFor="current-password">Current password</label>
+            <input id="current-password" className="field-input" type="password" autoComplete="current-password"
+              value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="new-password">New password</label>
+            <input id="new-password" className="field-input" type="password" autoComplete="new-password" minLength={8}
+              value={next} onChange={(e) => setNext(e.target.value)} required />
+          </div>
+          {message && <Notice tone={message.tone} role={message.tone === "bad" ? "alert" : "status"}>{message.text}</Notice>}
+          <div className="actions">
+            <button className="btn btn-gray btn-small" disabled={busy || !current || next.length < 8}>Change password</button>
+          </div>
+        </form>
+      )}
+      <div className="actions">
+        <button className="btn btn-gray btn-small" onClick={signOut}>Sign out of Calavera</button>
+      </div>
+    </section>
+  );
 }
 
 export function AccountPage() {
@@ -188,6 +257,8 @@ export function AccountPage() {
               </>
               )}
             </section>
+
+            <CalaveraLogin />
 
             {logLines.length > 0 && (
               <section className="tile tile-console" style={span(2, 4, 6)} aria-labelledby="log-heading">

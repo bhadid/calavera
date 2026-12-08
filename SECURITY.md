@@ -17,11 +17,12 @@ Calavera is built to run on a private network. These points are by design
 and described in the [README](README.md) and in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); they are not vulnerabilities:
 
-- The web UI has no login. Anyone who can reach its port can use it,
-  including downloading to their own device what was fetched with your
-  Apple account. Keep it on your own network, or behind a proxy that asks
-  for a login ([how](docs/DEPLOYMENT.md#a-login-in-front)).
-- The web UI is served over plain HTTP.
+- The web UI's login is one household password (or none, with
+  `LOGIN=off` behind a login proxy). Until it is chosen, the setup page
+  needs a code from the server's log. It is not meant to face the internet:
+  keep Calavera on your own network, or behind a reverse proxy with HTTPS.
+- The web UI is served over plain HTTP, so on a network you do not trust
+  the password and the session cookie can be read in transit.
 - The wrapper container runs with relaxed seccomp, AppArmor and `/proc`
   settings, which wrapper-lite's launcher needs to create its namespaces. It
   runs as an unprivileged user (10001) without capabilities and with
@@ -40,6 +41,10 @@ Worth reporting, for example:
 - a way to make Calavera overwrite, rename or delete files in the library,
   or write outside the library and staging folders;
 - a way for a web page on another site to act on a running Calavera;
+- with the login on, any part of the API (besides the sign-in itself and
+  `/api/health`) answering without a session, a way to choose the first
+  password without the setup code, or the password or a session token
+  readable from the database;
 - the Apple ID password or the session ending up in a log, a file or an API
   response;
 - reaching the wrapper's ports from anywhere but the app container with
