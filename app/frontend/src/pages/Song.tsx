@@ -3,6 +3,7 @@ import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { songAlbumPath } from "../lib/format";
 import { BackBar } from "../components/Layout";
+import { Skeleton } from "../components/Skeleton";
 import { Notice } from "../components/tiles";
 
 /** A song has no page of its own: this finds the album it is on and goes there. */
@@ -32,7 +33,7 @@ export function SongPage() {
   return (
     <div className="page">
       <BackBar />
-      {error ? <Notice tone="bad" role="alert">{error}</Notice> : <p className="empty">Loading…</p>}
+      {error ? <Notice tone="bad" role="alert">{error}</Notice> : <Skeleton tiles={1} lines={3} heading={false} />}
     </div>
   );
 }

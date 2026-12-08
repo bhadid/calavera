@@ -86,6 +86,10 @@ class Password(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class SetupCode(BaseModel):
+    code: str = Field(min_length=1, max_length=20)
+
+
 class Setup(Password):
     code: str = Field(min_length=1, max_length=20)
 
@@ -98,7 +102,7 @@ class NewPassword(BaseModel):
 # Without a session, only these of the API answer: enough to load the page
 # and sign in. The page itself (index.html, /assets) is public too; it holds
 # nothing but the app.
-PUBLIC_API = {"/api/health", "/api/auth", "/api/auth/login", "/api/auth/setup"}
+PUBLIC_API = {"/api/health", "/api/auth", "/api/auth/login", "/api/auth/setup", "/api/auth/setup-code"}
 
 
 class Login(BaseModel):
@@ -305,6 +309,14 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
         return with_session(request, token)
+
+    @app.post("/api/auth/setup-code")
+    async def auth_setup_code(request: Request, body: SetupCode):
+        try:
+            await asyncio.to_thread(auth.check_setup_code, body.code, client(request))
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        return {"ok": True}
 
     @app.post("/api/auth/login")
     async def auth_login(request: Request, body: Password):

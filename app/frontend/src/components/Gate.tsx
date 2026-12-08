@@ -1,15 +1,20 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type AuthState } from "../lib/api";
+import { Backdrop } from "./Backdrop";
 import { DotsLogo } from "./DotsLogo";
-import { Notice } from "./tiles";
+import { PasswordField } from "./PasswordField";
 
 const MIN_PASSWORD = 8;
+const RESET = "docker compose exec app python -m calavera reset-password";
+const SETUP_LOG = 'docker compose logs app | grep "setup code"';
+// The setup code's letters (auth.py: no 0/O, 1/I/L).
+const CODE_CHAR = "[A-HJ-NP-Z2-9]";
 
 /**
- * Calavera's own login, in front of the whole app: until the browser is
- * signed in, only this renders, so the app makes no requests that would be
- * refused. The first time, it asks for the setup code from the log and a
- * new password.
+ * Calavera's own login, in front of the whole app, as a lock screen: the
+ * logo over the drifting skulls and one field. Until the browser is signed
+ * in, only this renders, so the app makes no requests that would be refused.
+ * The first time it asks for the setup code from the log, then a password.
  */
 export function Gate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState | null>(null);
@@ -22,18 +27,22 @@ export function Gate({ children }: { children: ReactNode }) {
   if (state?.signed_in) return <>{children}</>;
   return (
     <main className="gate">
-      <section className="tile gate-card" aria-labelledby="gate-heading">
-        <DotsLogo size={44} />
+      <Backdrop />
+      <div className="gate-body">
+        <DotsLogo size={112} />
         {failed ? (
-          <Notice tone="bad" role="alert">{failed}</Notice>
+          <>
+            <h1>Calavera</h1>
+            <p className="gate-error" role="alert">{failed}</p>
+          </>
         ) : !state ? (
-          <p className="empty">Loading…</p>
+          <h1>Calavera</h1>
         ) : state.configured ? (
-          <SignIn onDone={() => location.reload()} />
+          <SignIn />
         ) : (
-          <SetUp onDone={() => location.reload()} />
+          <SetUp />
         )}
-      </section>
+      </div>
     </main>
   );
 }
@@ -41,8 +50,7 @@ export function Gate({ children }: { children: ReactNode }) {
 function useSubmit(action: () => Promise<unknown>, onDone: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const run = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -53,105 +61,133 @@ function useSubmit(action: () => Promise<unknown>, onDone: () => void) {
       setBusy(false);
     }
   };
-  return { error, busy, submit };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void run();
+  };
+  return { error, setError, busy, run, submit };
 }
 
-function SignIn({ onDone }: { onDone: () => void }) {
-  const [password, setPassword] = useState("");
-  const { error, busy, submit } = useSubmit(() => api.signIn(password), onDone);
+/** A shell command with a Copy button (also on plain http, where the clipboard API is missing). */
+function Command({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(ref.current!);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand("copy");
+      selection.removeAllRanges();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
   return (
-    <form className="form" onSubmit={submit}>
-      <h1 id="gate-heading">Calavera</h1>
-      {error && <Notice tone="bad" role="alert">{error}</Notice>}
-      {/* A user name field, hidden, so that password managers file the password under Calavera. */}
+    <div className="cmd">
+      <code ref={ref}>{text}</code>
+      <button type="button" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+    </div>
+  );
+}
+
+function SignIn() {
+  const [password, setPassword] = useState("");
+  const [forgot, setForgot] = useState(false);
+  const { error, busy, submit } = useSubmit(() => api.signIn(password), () => location.reload());
+  return (
+    <form className="gate-form" onSubmit={submit}>
+      <h1>Calavera</h1>
+      {/* A user name, hidden, so that password managers file the password under Calavera. */}
       <input type="text" name="username" autoComplete="username" value="calavera" readOnly hidden />
-      <div>
-        <label className="field-label" htmlFor="gate-password">Password</label>
-        <input
-          id="gate-password"
-          className="field-input"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoFocus
-          required
-        />
-      </div>
-      <div className="actions">
-        <button className="btn btn-filled" disabled={busy || !password}>Sign in</button>
-      </div>
-      <p className="help">
-        Forgot it? On the server: <code>docker compose exec app python -m calavera reset-password</code>
-      </p>
+      <PasswordField id="gate-password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus
+        label="Password" placeholder="Password" round go="Sign in" canGo={!busy && password.length > 0} />
+      {error && <p className="gate-error" role="alert">{error}</p>}
+      {forgot ? (
+        <>
+          <p className="gate-note">To choose a new password, run this on the server, then reload:</p>
+          <Command text={RESET} />
+        </>
+      ) : (
+        <button type="button" className="btn btn-plain btn-small" onClick={() => setForgot(true)}>Forgot it?</button>
+      )}
     </form>
   );
 }
 
-function SetUp({ onDone }: { onDone: () => void }) {
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [again, setAgain] = useState("");
-  const mismatch = again.length > 0 && again !== password;
-  const { error, busy, submit } = useSubmit(() => api.setUp(code, password), onDone);
+/** The setup code typed or pasted: a whole log line works too. */
+function normalizeCode(raw: string): string {
+  const upper = raw.toUpperCase();
+  const found = upper.match(new RegExp(`${CODE_CHAR}{4}-${CODE_CHAR}{4}`));
+  if (found) return found[0].replace("-", "");
+  return upper.replace(new RegExp(`[^${CODE_CHAR.slice(1, -1)}]`, "g"), "").slice(0, 8);
+}
+
+/** Eight cells over one real input, like Apple's verification code fields. */
+function CodeCells({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const [focused, setFocused] = useState(true);
   return (
-    <form className="form" onSubmit={submit}>
-      <h1 id="gate-heading">Welcome to Calavera</h1>
-      <p className="muted">
-        Choose the password that opens Calavera. To show that this is your server, enter the setup code from its log:{" "}
-        <code>docker compose logs app</code>
-      </p>
-      {error && <Notice tone="bad" role="alert">{error}</Notice>}
-      <div>
-        <label className="field-label" htmlFor="gate-code">Setup code</label>
-        <input
-          id="gate-code"
-          className="field-input code-input"
-          autoComplete="one-time-code"
-          autoCapitalize="characters"
-          spellCheck={false}
-          placeholder="ABCD-EFGH"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoFocus
-          required
-        />
+    <label className={`cells${focused ? " focused" : ""}`}>
+      <input
+        className="cells-input"
+        value={value}
+        onChange={(e) => onChange(normalizeCode(e.target.value))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        aria-label="Setup code"
+        autoComplete="one-time-code"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        disabled={disabled}
+        autoFocus
+      />
+      {Array.from({ length: 8 }, (_, i) => (
+        <span key={i} className={`cell${i < value.length ? " filled" : ""}${i === Math.min(value.length, 7) ? " current" : ""}`} aria-hidden="true">
+          {value[i] ?? ""}
+          {i === 3 && <i className="cells-dash" />}
+        </span>
+      ))}
+    </label>
+  );
+}
+
+function SetUp() {
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"code" | "password">("code");
+  const [password, setPassword] = useState("");
+  const check = useSubmit(() => api.checkSetupCode(code), () => setStep("password"));
+  const finish = useSubmit(() => api.setUp(code, password), () => location.reload());
+
+  // Eight characters: checked at once, no button needed.
+  const { run: runCheck } = check;
+  useEffect(() => {
+    if (code.length === 8 && step === "code") void runCheck();
+  }, [code]);
+
+  if (step === "code")
+    return (
+      <div className="gate-form">
+        <h1>Welcome</h1>
+        <p className="gate-note">To show that this is your server, enter the setup code from its log:</p>
+        <Command text={SETUP_LOG} />
+        <CodeCells value={code} onChange={(v) => { check.setError(null); setCode(v); }} disabled={check.busy} />
+        {check.error && <p className="gate-error" role="alert">{check.error}</p>}
       </div>
+    );
+  return (
+    <form className="gate-form" onSubmit={finish.submit}>
+      <h1>Choose a password</h1>
+      <p className="gate-note">At least {MIN_PASSWORD} characters. Every browser that opens Calavera needs it.</p>
       <input type="text" name="username" autoComplete="username" value="calavera" readOnly hidden />
-      <div>
-        <label className="field-label" htmlFor="gate-new">New password</label>
-        <input
-          id="gate-new"
-          className="field-input"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_PASSWORD}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </div>
-      <div>
-        <label className="field-label" htmlFor="gate-again">Password again</label>
-        <input
-          id="gate-again"
-          className="field-input"
-          type="password"
-          autoComplete="new-password"
-          value={again}
-          onChange={(e) => setAgain(e.target.value)}
-          aria-invalid={mismatch}
-          required
-        />
-      </div>
-      <div className="actions">
-        <button className="btn btn-filled" disabled={busy || !code || password.length < MIN_PASSWORD || again !== password}>
-          Set password
-        </button>
-      </div>
-      <p className="help">
-        At least {MIN_PASSWORD} characters. Every browser that opens Calavera needs it; one sign-in lasts 30 days from its last use.
-      </p>
+      <PasswordField id="gate-new" value={password} onChange={setPassword} autoComplete="new-password" autoFocus minLength={MIN_PASSWORD}
+        label="New password" placeholder="New password" round go="Set password" canGo={!finish.busy && password.length >= MIN_PASSWORD} />
+      {finish.error && <p className="gate-error" role="alert">{finish.error}</p>}
+      <button type="button" className="btn btn-plain btn-small" onClick={() => { setStep("code"); setCode(""); }}>Back</button>
     </form>
   );
 }

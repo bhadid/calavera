@@ -130,8 +130,9 @@ class Auth:
         salt = secrets.token_bytes(16)
         self._db.set_kv(PASSWORD_KEY, {"salt": salt.hex(), "hash": hash_password(password, salt).hex(), "changed_at": time.time()})
 
-    def setup(self, code: str, password: str, client: str) -> str:
-        """Choose the first password; returns a new session token."""
+    def check_setup_code(self, code: str, client: str) -> None:
+        """Refuse a wrong setup code (counted as a failed attempt). The UI
+        asks before the password step, so a typo shows at once."""
         if not self.needs_setup():
             raise AuthError("A password is already set.", 409)
         self._check_rate(client)
@@ -141,6 +142,10 @@ class Auth:
             given = f"{given[:4]}-{given[4:]}"
         if not self.setup_code or not hmac.compare_digest(given, self.setup_code):
             raise self._failed(client, "That is not the setup code. It is in the log: docker compose logs app")
+
+    def setup(self, code: str, password: str, client: str) -> str:
+        """Choose the first password; returns a new session token."""
+        self.check_setup_code(code, client)
         self._store_password(password)
         self.setup_code = None
         log("A password was set in the UI.")
