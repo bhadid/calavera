@@ -189,12 +189,20 @@ Albums are stored as `<library>/<Artist>/<Album>/NN. Title.flac` plus
 
 A media server notices new files by watching the file system, which does
 not work across a network share: Navidrome on another machine never hears
-of an album Calavera writes to the share. With a Subsonic server set up
-(Navidrome, gonic and others; how: [DEPLOYMENT.md](DEPLOYMENT.md#4-media-server-scans)),
-Calavera asks it to scan after each import, and the album shows up as soon
-as that scan is done (usually seconds).
+of an album Calavera writes to the share. With a server that speaks the Subsonic
+API set up (Navidrome, gonic and others), Calavera asks it to scan after
+each import, and the album shows up as soon as that scan is done (usually
+seconds).
 
-- *Settings → Media server → Test connection* checks the setup.
+- **Setting it up:** *Settings → Media server → Set up…*. Enter the server's
+  address (e.g. `https://music.home.example` or `http://192.168.1.20:4533`),
+  a user that may start scans (in Navidrome: an admin), and its password.
+  *Test and save* checks that Calavera can reach the server, sign in and
+  start scans, and saves only then. More on the address:
+  [DEPLOYMENT.md](DEPLOYMENT.md#4-media-server-scans).
+- *Change…* edits it (leave the password empty to keep it), *Remove* forgets
+  it. A server set in `.env` (`SUBSONIC_*`) is shown, but changed there.
+- *Test connection* checks it again at any time.
 - The *Scan after each import* switch turns the automatic scans off and on;
   *Scan now* starts a scan by hand, also when the switch is off.
 - Albums imported while a scan runs are covered by one more scan after it.

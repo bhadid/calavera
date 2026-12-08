@@ -149,3 +149,59 @@ def test_no_scan_is_requested_without_a_server():
     s = MediaServer("", "", "")
     s.start()
     assert not s.request_scan(lambda _line: None)
+
+
+def by_host(**fakes):
+    """One HTTP client for several fake servers, told apart by host name."""
+    return httpx.AsyncClient(transport=httpx.MockTransport(lambda request: fakes[request.url.host](request)))
+
+
+def test_a_server_set_up_later_takes_the_scans():
+    fake = FakeSubsonic()
+    s = MediaServer("", "", "", by_host(navidrome=fake))
+    lines: list[str] = []
+
+    async def go():
+        s.start()
+        assert not s.request_scan()
+        s.configure("http://navidrome:4533", "calavera", "secret")
+        assert s.request_scan(lines.append)
+        await asyncio.sleep(0.2)
+        await s.stop()
+
+    asyncio.run(go())
+    assert fake.scans == 1 and lines[-1].startswith("✔ ")
+
+
+def test_a_scan_pending_when_the_server_changes_goes_to_the_new_one():
+    old, new = FakeSubsonic(scanning=10**6), FakeSubsonic()  # the old one never finishes its scan
+    s = MediaServer("http://old", "calavera", "secret", by_host(old=old, new=new))
+    lines: list[str] = []
+
+    async def go():
+        s.start()
+        s.request_scan(lines.append)
+        await asyncio.sleep(0.05)
+        s.configure("http://new", "calavera", "secret")
+        await asyncio.sleep(0.2)
+        await s.stop()
+
+    asyncio.run(go())
+    assert old.scans == 0 and new.scans == 1
+    assert lines[-1].startswith("✔ ")
+
+
+def test_removing_the_server_tells_the_jobs_waiting_for_a_scan():
+    s = MediaServer("http://old", "calavera", "secret", by_host(old=FakeSubsonic(scanning=10**6)))
+    lines: list[str] = []
+
+    async def go():
+        s.start()
+        s.request_scan(lines.append)
+        await asyncio.sleep(0.05)
+        s.configure("", "", "")
+        assert not s.request_scan()
+        await s.stop()
+
+    asyncio.run(go())
+    assert lines == ["⚠ Could not have the library scanned: the media server was removed."]
