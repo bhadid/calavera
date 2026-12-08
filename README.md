@@ -81,7 +81,8 @@ Neither container runs as root: `app` runs as `PUID:PGID`, `wrapper` as user
 
 ## Install
 
-You need Linux on x86-64 with Docker Engine and the Compose plugin, and
+You need Linux on x86-64 (not ARM, so no Raspberry Pi; see the
+[FAQ](docs/FAQ.md)) with Docker Engine and the Compose plugin, and
 about 1.5 GB for the images.
 
 ```bash
@@ -92,8 +93,7 @@ docker compose logs app | grep "setup code"
 ```
 
 Open `http://<this host>:8080`, choose Calavera's password with the setup
-code, then go to **Account** (the status pill in the top right) and sign in
-to Apple Music. Every setting is optional and lives in `.env`
+code, then go to **Account** in the menu and sign in to Apple Music. Every setting is optional and lives in `.env`
 (see `.env.example`).
 
 **Keep it on your own network.** The password guards a household install,
@@ -278,23 +278,26 @@ version, are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#updating).
   the rest.
 - Whether a track is "already there" is decided by file name (track number
   and title). Tracks you named differently are not recognised.
-- No built-in login (see above) and no HTTPS.
+- No HTTPS of its own: one household password over plain HTTP (see
+  [Install](#install)).
 - Search uses an anonymous token taken from Apple's web player, the same way
   amdl does. If Apple changes the web player, search stops working until
   `app/backend/calavera/catalog.py` is updated; downloads by link keep working.
 - wrapper-lite needs three relaxed Docker security options: seccomp and
-  AppArmor unconfined, and an unmasked `/proc` (see `compose.yaml` for what
-  each one is for). It runs as an unprivileged user without capabilities,
+  AppArmor unconfined, and an unmasked `/proc` (why, and what still
+  protects the host: [FAQ](docs/FAQ.md#why-does-the-wrapper-container-need-relaxed-security-options)). It runs as an unprivileged user without capabilities,
   which keeps the host's kernel settings out of its reach; what remains is
   that it may create user namespaces and use system calls Docker would
   otherwise filter. It does not run privileged.
 - Developed and in daily use on Debian 12 with Docker Engine. Other Linux
   distributions should work but are untested, as are rootless Docker,
-  Podman and SELinux hosts. ARM is not supported.
+  Podman and SELinux hosts. ARM, including the Raspberry Pi, is not
+  supported: wrapper-lite is x86-64 only ([FAQ](docs/FAQ.md#does-calavera-run-on-a-raspberry-pi-or-another-arm-machine)).
 
 ## Development
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). For bug reports and pull requests see
+Questions: [docs/FAQ.md](docs/FAQ.md). Development: see
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). For bug reports and pull requests see
 [CONTRIBUTING.md](CONTRIBUTING.md); for security problems,
 [SECURITY.md](SECURITY.md).
 

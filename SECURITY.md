@@ -28,7 +28,8 @@ and described in the [README](README.md) and in
   runs as an unprivileged user (10001) without capabilities and with
   `no-new-privileges`, so these settings do not give it the host's kernel
   settings (`/proc/sys`) or other root powers. Only the attack surface of the
-  kernel itself is larger than in a default container.
+  kernel itself is larger than in a default container. More in the
+  [FAQ](docs/FAQ.md#why-does-the-wrapper-container-need-relaxed-security-options).
 - During a sign-in, the Apple ID password is visible in the wrapper
   container's process list.
 - Behind a login proxy, an open live-update stream (`/api/events`) keeps
