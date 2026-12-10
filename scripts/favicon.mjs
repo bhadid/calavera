@@ -11,7 +11,7 @@
 // puts the skull on its own dark tile, as it does for its own apps.
 //
 //   docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/w -w /w node:22-alpine node scripts/favicon.mjs
-//   docker run --rm -v "$PWD/app/frontend/public":/p zenika/alpine-chrome --no-sandbox --disable-gpu \
+//   docker run --rm -v "$PWD/app/frontend/head":/p zenika/alpine-chrome --no-sandbox --disable-gpu \
 //     --headless --hide-scrollbars --default-background-color=00000000 --window-size=180,180 --screenshot=/p/apple-touch-icon.png /p/apple-touch-icon.svg
 import { readFileSync, writeFileSync } from "node:fs";
 import { accentTokens, DEFAULT_ACCENT } from "../app/frontend/src/lib/accentColour.ts";
