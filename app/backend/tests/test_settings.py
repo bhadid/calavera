@@ -7,6 +7,7 @@ from calavera.settings import Settings
 def test_defaults():
     s = Settings()
     assert s.flac is True and s.max_sample_rate == 96000 and s.language == "" and s.storefront == ""
+    assert s.accent is None
 
 
 def test_unknown_stored_keys_are_ignored():
@@ -14,7 +15,7 @@ def test_unknown_stored_keys_are_ignored():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("max_sample_rate", 12345), ("language", "english!"), ("storefront", "germany"), ("cover_size", 10),
+    ("max_sample_rate", 12345), ("accent", -1), ("accent", 360), ("accent", "red"), ("language", "english!"), ("storefront", "germany"), ("cover_size", 10),
 ])
 def test_invalid_values_are_rejected(field, value):
     with pytest.raises(ValidationError):

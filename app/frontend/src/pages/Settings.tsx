@@ -90,10 +90,12 @@ function AccentSwatches({ choice, onChange }: { choice: AccentChoice; onChange: 
 const SOURCE_URL = "https://github.com/bhadid/calavera";
 
 export function SettingsPage() {
-  const { status } = useStore();
+  const { status, notify } = useStore();
   const hasLibrary = useHasLibrary();
   const { saved, draft, set, dirty, undo, save, saving, error } = useSettingsDraft();
-  const [accent, setAccent] = useAccent();
+  const [accent, saveAccent] = useAccent();
+  const setAccent = (choice: AccentChoice) =>
+    saveAccent(choice).catch((e) => notify(e instanceof ApiError ? e.message : "The accent colour could not be saved.", "error"));
   const [theme, setTheme] = useTheme();
   const [movingBackdrop, setMovingBackdrop] = useMovingBackdrop();
 
@@ -265,8 +267,9 @@ export function SettingsPage() {
       )}
 
       <h2 className="section-title">Appearance</h2>
-      {/* Mostly kept in this browser, so outside the form above; the name is
-          a setting for every browser and joins that form (form=). */}
+      {/* Outside the form above: theme and background are kept in this
+          browser and apply at once, the accent is saved as soon as it is
+          picked; only the name joins that form (form=). */}
       <div className="bento bento-fit">
         <section className="tile" style={span(2, 4, 6)} aria-label="Appearance">
           <div>
@@ -294,7 +297,7 @@ export function SettingsPage() {
             <div className="setting">
               <div className="setting-text">
                 <strong id="accent-label">Accent colour</strong>
-                <span>Monochrome, or a colour for buttons, links and status. Kept in this browser.</span>
+                <span>Monochrome, or a colour for buttons, links and status, in every browser.</span>
               </div>
               <div className="setting-control">
                 <AccentSwatches choice={accent} onChange={setAccent} />

@@ -101,6 +101,8 @@ export interface AuthState {
   signed_in: boolean;
   /** This Calavera's name (Settings, Appearance); empty: Calavera. */
   name: string;
+  /** The accent colour's hue (Settings, Appearance); null: monochrome. */
+  accent: number | null;
 }
 
 export const api = {
