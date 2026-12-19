@@ -72,10 +72,12 @@ export function Layout() {
   }, [location.pathname]);
 
   const name = useInstanceName();
+  // The background drifts while downloads are queued or running.
+  const queueWorking = jobs.some((job) => job.status === "queued" || job.status === "running");
 
   return (
     <div className="app">
-      <Backdrop />
+      <Backdrop active={queueWorking} />
       <aside className="sidebar">
         <NavLink to="/search" className="brand" aria-label={`${name}, go to search`} title={name}>
           <DotsLogo size={34} />

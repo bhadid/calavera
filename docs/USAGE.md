@@ -145,8 +145,10 @@ the queue survives restarts. Tap an entry for its details, actions and log.
 - **Appearance:** the name of your Calavera, above the navigation, in the
   browser tab and on the sign-in page, and the accent colour (monochrome or
   one of eight colours): both for every browser. Then light, dark or
-  automatic, and whether the background moves: these two are kept in your
-  browser, not on the server.
+  automatic, and whether the skulls in the background drift: these two are
+  kept in your browser, not on the server. They drift only while downloads
+  are queued or running, and on the sign-in page until you type; they slow
+  to a stop where they are, and set off again from there.
 
 ## Library rules
 

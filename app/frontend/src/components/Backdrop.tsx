@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { logoTileSvg, type Colours } from "./DotsLogo";
+import { useMovingBackdrop } from "../lib/backdrop";
 
 // The window's background: three layers of small skulls from the logo,
 // drifting down at their own speed so the near ones (big, quick) pass the far
 // ones (small, faint, slow). Each layer is one repeating image, moved by a
-// CSS transform, so it costs no JavaScript while it runs; with reduced motion,
-// or the background set to still under Settings → Appearance, the layers
-// stand still (styles.css).
+// CSS transform, so it costs no JavaScript while it runs. The drift runs
+// only while the page asks for it (`active`: the queue is working, or the
+// sign-in page is not being typed in) and the background is not set to
+// still under Settings → Appearance. It never stops or starts abruptly: the
+// layers slow down where they are, or speed up from there (RAMP_MS). With
+// reduced motion there is no animation at all (styles.css).
 //
 // So the repeat does not show, each image is large, its skulls are scattered
 // at random (anew on every visit) with room between them, and the three
@@ -19,6 +23,9 @@ const LAYERS: Layer[] = [
   { width: 860, height: 530, count: 26, min: 20, max: 32, opacity: 0.6, speed: 5.5 },
   { width: 1040, height: 650, count: 16, min: 40, max: 58, opacity: 0.9, speed: 13 },
 ];
+
+/** How long the drift takes to come to a stop, or up to speed. */
+const RAMP_MS = 1200;
 
 /** Skulls at random places in the tile, no two closer than about their size (measured across the tile's edges too). */
 function scatter({ width, height, count, min, max }: Layer) {
@@ -43,9 +50,49 @@ function currentColours(): Colours {
   return { edge: read("edge"), bone: read("bone"), high: read("high") };
 }
 
-export function Backdrop() {
+/** Ease in and out: no jolt at either end. */
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** The drifting skulls; `active`: whether the page wants them to move now. */
+export function Backdrop({ active = true }: { active?: boolean }) {
   const [colours, setColours] = useState(currentColours);
   const [layout] = useState(() => LAYERS.map(scatter));
+  const [allowed] = useMovingBackdrop();
+  const moving = allowed && active;
+  const ref = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+
+  // Speed the layers' animations (one CSS animation each) up or down from
+  // where they are, then pause them, so a stopped background costs nothing.
+  // play() and pause() take over from the CSS play state that head/theme.js
+  // may have set before first paint.
+  useEffect(() => {
+    const animations = ref.current?.getAnimations({ subtree: true }) ?? [];
+    if (animations.length === 0) return; // reduced motion
+    if (first.current) {
+      first.current = false;
+      if (moving) animations.forEach((a) => a.play());
+      else animations.forEach((a) => a.pause());
+      return;
+    }
+    const from = animations[0].playState === "paused" ? 0 : animations[0].playbackRate;
+    const to = moving ? 1 : 0;
+    animations.forEach((a) => {
+      a.playbackRate = from;
+      a.play();
+    });
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / RAMP_MS);
+      const rate = from + (to - from) * smooth(t);
+      animations.forEach((a) => (a.playbackRate = rate));
+      if (t < 1) frame = requestAnimationFrame(step);
+      else if (!moving) animations.forEach((a) => a.pause());
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [moving]);
 
   // Theme and accent are attributes and inline variables on <html>; the
   // system appearance is a media query.
@@ -66,7 +113,7 @@ export function Backdrop() {
   }, []);
 
   return (
-    <div className="backdrop" aria-hidden="true">
+    <div className="backdrop" aria-hidden="true" ref={ref}>
       {LAYERS.map((layer, i) => {
         const svg = logoTileSvg(layer.width, layer.height, layout[i], colours);
         return (
