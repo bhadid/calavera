@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type AuthState } from "../lib/api";
+import { setAccentFromServer } from "../lib/accent";
 import { setInstanceName, useInstanceName } from "../lib/name";
 import { Backdrop } from "./Backdrop";
 import { DotsLogo } from "./DotsLogo";
@@ -25,6 +26,7 @@ export function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.authState().then((s) => {
       setInstanceName(s.name);
+      setAccentFromServer(s.accent);
       setState(s);
     }, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
   }, []);
@@ -180,7 +182,7 @@ function SetUp() {
     return (
       <div className="gate-form">
         <h1>Welcome</h1>
-        <p className="gate-note">To show that this is your server, enter the setup code from its log:</p>
+        <p className="gate-note">Setup code from the server log:</p>
         <Command text={SETUP_LOG} />
         <CodeCells value={code} onChange={(v) => { check.setError(null); setCode(v); }} disabled={check.busy} />
         {check.error && <p className="gate-error" role="alert">{check.error}</p>}
@@ -189,7 +191,7 @@ function SetUp() {
   return (
     <form className="gate-form" onSubmit={finish.submit}>
       <h1>Choose a password</h1>
-      <p className="gate-note">At least {MIN_PASSWORD} characters. Every browser that opens Calavera needs it.</p>
+      <p className="gate-note">At least {MIN_PASSWORD} characters.</p>
       <input type="text" name="username" autoComplete="username" value="calavera" readOnly hidden />
       <PasswordField id="gate-new" value={password} onChange={setPassword} autoComplete="new-password" autoFocus minLength={MIN_PASSWORD}
         label="New password" placeholder="New password" round go="Set password" canGo={!finish.busy && password.length >= MIN_PASSWORD} />

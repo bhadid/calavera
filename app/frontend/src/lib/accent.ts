@@ -1,11 +1,14 @@
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { accentTokens, DEFAULT_ACCENT, type AccentChoice } from "./accentColour";
 import { logoSvg } from "../components/DotsLogo";
+import { api } from "./api";
 
-// The accent choice is kept per browser, like the theme. The calculated
-// shades are stored with it so that head/theme.js can apply them before
-// first paint without repeating the colour maths. Monochrome is the default:
-// nothing is stored for it, and its shades are in styles.css.
+// The accent choice is a setting on the server (`accent`: a hue, or null for
+// monochrome), for every browser and the sign-in page (GET /api/auth). A
+// copy is kept in this browser with the calculated shades, so that
+// head/theme.js can apply them before first paint without repeating the
+// colour maths. Monochrome is the default: nothing is stored for it, and its
+// shades are in styles.css.
 const KEY = "calavera-accent";
 
 // The default icon's address as index.html gives it (hashed at build time),
@@ -54,14 +57,46 @@ function apply(choice: AccentChoice) {
 }
 
 // Shades stored by an earlier version may lack ones added since: recalculate.
-apply(read());
+let current = read();
+apply(current);
+const listeners = new Set<() => void>();
 
-/** The accent choice and a setter that applies it at once. */
-export function useAccent(): [AccentChoice, (choice: AccentChoice) => void] {
-  const [choice, setChoice] = useState<AccentChoice>(read);
-  const change = useCallback((next: AccentChoice) => {
-    apply(next);
-    setChoice(next);
+const same = (a: AccentChoice, b: AccentChoice) => a.mono === b.mono && (a.mono || a.hue === b.hue);
+
+function show(next: AccentChoice) {
+  if (same(next, current)) return;
+  current = next;
+  apply(next);
+  listeners.forEach((listener) => listener());
+}
+
+/** Show the accent the server has (a hue, or null for monochrome). */
+export function setAccentFromServer(hue: number | null | undefined) {
+  if (hue === undefined) return; // a server older than 0.17.0
+  show(hue === null ? { ...current, mono: true } : { hue, mono: false });
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * The accent choice and a setter that applies it at once and saves it on
+ * the server; if saving fails, the choice before comes back and the error
+ * is thrown.
+ */
+export function useAccent(): [AccentChoice, (choice: AccentChoice) => Promise<void>] {
+  const choice = useSyncExternalStore(subscribe, () => current);
+  const change = useCallback(async (next: AccentChoice) => {
+    const before = current;
+    show(next);
+    try {
+      await api.saveSettings({ accent: next.mono ? null : next.hue });
+    } catch (e) {
+      show(before);
+      throw e;
+    }
   }, []);
   return [choice, change];
 }

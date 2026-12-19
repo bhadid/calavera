@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { setAccentFromServer } from "../accent";
 import { setInstanceName } from "../name";
 import { useStore } from "../store";
 import type { Settings } from "../types";
@@ -19,6 +20,7 @@ export function useSettingsDraft() {
         setSaved(r.settings);
         setDraft(r.settings);
         setInstanceName(r.settings.name);
+        setAccentFromServer(r.settings.accent);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "The settings could not be loaded."));
   }, []);
@@ -33,7 +35,10 @@ export function useSettingsDraft() {
     setSaving(true);
     setError("");
     try {
-      const result = await api.saveSettings(draft);
+      // The accent is saved as soon as it is picked (lib/accent.ts): the
+      // draft's copy may be older.
+      const { accent: _, ...changes } = draft;
+      const result = await api.saveSettings(changes);
       setSaved(result);
       setDraft(result);
       setInstanceName(result.name);

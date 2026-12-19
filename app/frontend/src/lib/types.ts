@@ -133,6 +133,8 @@ export interface Storefront {
 export interface Settings {
   /** This Calavera's name, for every browser; empty: Calavera. */
   name: string;
+  /** The accent colour's hue (0-359), for every browser; null: monochrome. */
+  accent: number | null;
   flac: boolean;
   max_sample_rate: 44100 | 48000 | 96000 | 192000;
   language: string;

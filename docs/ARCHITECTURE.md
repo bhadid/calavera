@@ -516,8 +516,11 @@ shade further where a hue still needs it for contrast:
 In monochrome the second colour and the logo keep the shades of the default
 hue, so they stay in colour. The shades are set as variables on the root
 element, which the tokens in `styles.css` read, with monochrome as their
-fallback. The choice is kept in the browser's local storage together with the
-calculated shades, so `head/theme.js` can apply them before first paint.
+fallback. The choice is a setting on the server (`accent`: a hue, or null
+for monochrome), for every browser, and `GET /api/auth` gives it so the
+sign-in page shows it too. Each browser keeps a copy in local storage
+together with the calculated shades, so `head/theme.js` can apply them
+before first paint.
 
 The logo (`components/DotsLogo.tsx`, drawn from
 `components/halftone-skull.svg`) is a halftone skull and crossbones in dots of

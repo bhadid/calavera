@@ -22,6 +22,9 @@ class Settings(BaseModel):
     # every browser. Empty: "Calavera". Shown on the sign-in page too, so it
     # is public (GET /api/auth).
     name: str = Field(default="", max_length=NAME_MAX)
+    # The accent colour's hue (0-359) for every browser; None: monochrome.
+    # Public too (GET /api/auth), so the sign-in page is in it.
+    accent: int | None = Field(default=None, ge=0, lt=360)
 
     # Convert each ALAC track to FLAC and delete the ALAC file once the FLAC
     # has been verified to decode to identical audio.
