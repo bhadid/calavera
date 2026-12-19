@@ -48,7 +48,7 @@ You need Linux on x86-64 (not ARM; see the
 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.17.1 https://github.com/bhadid/calavera.git
+git clone --branch v0.18.0 https://github.com/bhadid/calavera.git
 cd calavera
 docker compose up -d --build
 docker compose logs app | grep "setup code"

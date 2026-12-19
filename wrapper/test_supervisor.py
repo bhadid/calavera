@@ -9,7 +9,13 @@ import subprocess
 import sys
 import tempfile
 
-from supervisor import AuthWatch, hand_over_args, is_key_line, login_problem, prepare_rootfs, redact_tokens
+import threading
+import time
+from email.utils import formatdate
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from supervisor import (AuthWatch, clock_offset, clock_problem, describe_offset, hand_over_args, hardening_warnings,
+                        health_problem, is_key_line, login_problem, prepare_rootfs, redact_tokens)
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
@@ -141,3 +147,91 @@ class LoginArgsTest(unittest.TestCase):
         self.assertIsNone(login_problem(" leading is fine"))
         for bad in ("ends in space ", "ends in tab\t", "two\nlines", "cr\r", "nul\0"):
             self.assertIsNotNone(login_problem(bad), bad)
+
+
+def date_server(offset: float, status: int = 200) -> ThreadingHTTPServer:
+    """A server whose Date header is `offset` seconds after this clock."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            self.send_response_only(status)
+            self.send_header("Date", formatdate(time.time() + offset, usegmt=True))
+            self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+class ClockTest(unittest.TestCase):
+    def check(self, offset: float, status: int = 200):
+        server = date_server(offset, status)
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            return clock_offset(url), clock_problem(url)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_right_clock_is_no_problem(self):
+        measured, problem = self.check(0)
+        self.assertLess(abs(measured), 2)
+        self.assertIsNone(problem)
+
+    def test_a_clock_years_ahead_waits(self):
+        measured, problem = self.check(-10 * 365 * 86400)  # Apple's date is ten years earlier
+        self.assertGreater(measured, 9 * 365 * 86400)
+        self.assertEqual(problem, "the clock is 10 years ahead of Apple's")
+
+    def test_a_clock_minutes_behind_waits(self):
+        self.assertEqual(self.check(5 * 60 + 3)[1], "the clock is 5 minutes behind Apple's")
+
+    def test_an_error_page_still_carries_the_date(self):
+        self.assertIsNone(self.check(0, status=403)[1])
+
+    def test_no_answer_waits_too(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as unused:
+            port = unused.server_port
+        problem = clock_problem(f"http://127.0.0.1:{port}/")
+        self.assertTrue(problem.startswith("the clock cannot be checked"), problem)
+
+    def test_offsets_read_well(self):
+        self.assertEqual(describe_offset(1), "1 second ahead of")
+        self.assertEqual(describe_offset(-90), "1 minute behind")
+        self.assertEqual(describe_offset(2 * 86400 + 5), "2 days ahead of")
+
+
+OK_AUTH = {"ok": True, "problem": None, "since": None}
+
+
+class HealthTest(unittest.TestCase):
+    def test_states_that_are_healthy(self):
+        for phase in ("running", "starting", "no_session", "logging_in", "awaiting_2fa"):
+            self.assertIsNone(health_problem({"phase": phase, "auth": OK_AUTH, "restarts": 0}), phase)
+
+    def test_states_that_are_not(self):
+        self.assertIn("not writable", health_problem({"phase": "needs_fix", "problem": "not writable", "auth": OK_AUTH}))
+        self.assertIn("clock", health_problem({"phase": "waiting_for_clock", "clock": "the clock is 1 day ahead of Apple's", "auth": OK_AUTH}))
+        self.assertIn("refuses", health_problem({"phase": "running", "auth": {"ok": False, "problem": "no token"}}))
+        self.assertIn("keeps exiting", health_problem({"phase": "starting", "auth": OK_AUTH, "restarts": 3}))
+
+
+class HardeningTest(unittest.TestCase):
+    def warnings(self, status: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "status")
+            with open(path, "w") as f:
+                f.write(status)
+            return hardening_warnings(root=tmp, proc_status=path, mounts=path)
+
+    def test_missing_options_are_named(self):
+        found = self.warnings("NoNewPrivs:\t0\nCapBnd:\t00000000a80425fb\n")
+        self.assertIn("the image is writable (read_only: true)", found)
+        self.assertIn("processes can gain privileges (no-new-privileges:true)", found)
+        self.assertIn("it has capabilities (cap_drop: ALL)", found)
+
+    def test_options_that_are_set_are_not_named(self):
+        found = self.warnings("NoNewPrivs:\t1\nCapBnd:\t0000000000000000\n")
+        self.assertFalse([w for w in found if "privileges" in w or "capabilities" in w], found)

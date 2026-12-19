@@ -96,10 +96,12 @@ export interface LoginState {
 
 export interface WrapperStatus {
   reachable: boolean;
-  phase: "unreachable" | "needs_fix" | "no_session" | "starting" | "running" | "logging_in" | "awaiting_2fa";
+  phase: "unreachable" | "needs_fix" | "waiting_for_clock" | "no_session" | "starting" | "running" | "logging_in" | "awaiting_2fa";
   session: boolean;
   /** Why the wrapper cannot start, with the command that fixes it (phase "needs_fix"). */
   problem?: string | null;
+  /** Why wrapper-lite waits for the server's clock to agree with Apple's (phase "waiting_for_clock"). */
+  clock?: string | null;
   ready: boolean;
   regions: string[];
   login: LoginState;

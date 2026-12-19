@@ -35,12 +35,14 @@ import os
 import re
 import secrets
 import signal
+import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BIN = os.environ.get("WRAPPER_BIN", "/app/wrapper-lite-rootless")
@@ -65,6 +67,14 @@ CODE_RE = re.compile(r"^\d{6}$")
 ARGS_PIPE = os.path.join(APP_DIR, "rootfs", "etc", ".login-args")
 ARGS_PIPE_IN_CHROOT = "/etc/.login-args"
 ARGS_PIPE_WAIT_S = 30
+# Before wrapper-lite starts or signs in, this clock is compared with
+# Apple's: a host that booted with its clock years off once left a session
+# Apple refused from then on. music.apple.com: wrapper-lite needs it anyway.
+CLOCK_URL = os.environ.get("WRAPPER_CLOCK_URL", "https://music.apple.com/")
+CLOCK_TOLERANCE_S = 60
+CLOCK_RETRY_S = 15
+# How many quick exits of wrapper-lite in a row count as unhealthy.
+HEALTH_MAX_RESTARTS = 3
 # wrapper-lite logs the first characters of its tokens: "dev=eyJra...
 # music=ApA..." and "using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)".
 TOKEN_RE = re.compile(r"\b(dev|music)=[^\s)]+")
@@ -162,6 +172,77 @@ def hand_over_args(path: str, args: list[str], proc: subprocess.Popen, timeout: 
     return True
 
 
+def clock_offset(url: str = CLOCK_URL, timeout: float = 10) -> float:
+    """Seconds this clock is ahead of the server at `url` (negative: behind),
+    from its Date header. The certificate is not checked: with a clock years
+    off that check fails, and the date is only compared, not trusted for
+    anything else. Raises OSError or ValueError when there is no answer."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "calavera-supervisor"})
+    sent = time.time()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
+            date = resp.headers.get("Date")
+    except urllib.error.HTTPError as e:  # any answer carries the date
+        date = e.headers.get("Date")
+    received = time.time()
+    if not date:
+        raise ValueError("no Date header in the answer")
+    return (sent + received) / 2 - parsedate_to_datetime(date).timestamp()
+
+
+def describe_offset(seconds: float) -> str:
+    """'3 days ahead of', '5 minutes behind' …"""
+    amount = abs(seconds)
+    for unit, size in (("year", 365 * 86400), ("day", 86400), ("hour", 3600), ("minute", 60)):
+        if amount >= size:
+            n = int(amount // size)
+            break
+    else:
+        unit, n = "second", int(amount)
+    return f"{n} {unit}{'' if n == 1 else 's'} {'ahead of' if seconds > 0 else 'behind'}"
+
+
+def clock_problem(url: str = CLOCK_URL) -> str | None:
+    """Why wrapper-lite should not start yet, or None if the clock is right."""
+    try:
+        offset = clock_offset(url)
+    except (OSError, ValueError) as e:
+        reason = getattr(e, "reason", None) or e
+        return f"the clock cannot be checked: Apple did not answer ({reason})"
+    if abs(offset) > CLOCK_TOLERANCE_S:
+        return f"the clock is {describe_offset(offset)} Apple's"
+    return None
+
+
+def hardening_warnings(root: str = "/", proc_status: str = "/proc/self/status", mounts: str = "/proc/self/mounts") -> list[str]:
+    """Options of compose.yaml that this container runs without. It cannot
+    see seccomp or AppArmor being relaxed: wrapper-lite needs that."""
+    warnings = []
+    try:
+        if not os.statvfs(root).f_flag & os.ST_RDONLY:
+            warnings.append("the image is writable (read_only: true)")
+        else:
+            with open(mounts) as f:
+                points = {line.split()[1] for line in f if line.split()[2] == "tmpfs"}
+            for path in ("/app/rootfs/etc", "/app/rootfs/dev"):
+                if path not in points:
+                    warnings.append(f"no RAM disk on {path} (tmpfs)")
+        with open(proc_status) as f:
+            fields = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
+        if fields.get("NoNewPrivs", "0").strip() != "1":
+            warnings.append("processes can gain privileges (no-new-privileges:true)")
+        if int(fields.get("CapBnd", "0").strip() or "0", 16):
+            warnings.append("it has capabilities (cap_drop: ALL)")
+        if os.getuid() == 0:
+            warnings.append("it runs as root (the image's user is 10001)")
+    except (OSError, ValueError) as e:
+        warnings.append(f"the options could not be checked ({e})")
+    return warnings
+
+
 def log(msg: str) -> None:
     print(f"[supervisor] {msg}", flush=True)
 
@@ -238,6 +319,8 @@ class Supervisor:
         self._stopping = False
         self._restarts = 0
         self._problem: str | None = None
+        # Why wrapper-lite waits for the clock (see clock_problem); None: it does not.
+        self._clock: str | None = None
         # Kept across restarts of wrapper-lite: restarting does not repair a
         # session Apple refuses. Only a sign-in does.
         self._auth = AuthWatch()
@@ -266,6 +349,8 @@ class Supervisor:
                 phase = self._login["state"] if self._login["state"] == "awaiting_2fa" else "logging_in"
             elif self._server and self._server.poll() is None:
                 phase = "running" if self._listening else "starting"
+            elif self._clock:
+                phase = "waiting_for_clock"
             elif self.has_session():
                 phase = "starting"
             else:
@@ -274,6 +359,8 @@ class Supervisor:
                 "phase": phase,
                 "session": self.has_session(),
                 "problem": self._problem,
+                "clock": self._clock,
+                "restarts": self._restarts,
                 "login": dict(self._login),
                 "auth": self._auth.state(),
                 "log_tail": list(self._logs)[-40:],
@@ -308,7 +395,28 @@ class Supervisor:
                 time.sleep(delay)
                 if self._stopping:
                     return
+            if not self.wait_for_clock():
+                return
             self._start_server()
+
+    def wait_for_clock(self) -> bool:
+        """Return once this clock agrees with Apple's; False if stopping first.
+        Waits while Apple cannot be reached too: wrapper-lite cannot work
+        then either, and the clock may still be wrong."""
+        while not self._stopping:
+            problem = clock_problem()
+            with self._lock:
+                changed, self._clock = problem != self._clock, problem
+            if changed:
+                log(f"waiting before starting wrapper-lite: {problem}" if problem else "the clock agrees with Apple's again")
+            if problem is None:
+                return True
+            # A sign-in started meanwhile checks the clock itself.
+            for _ in range(CLOCK_RETRY_S):
+                if self._stopping:
+                    return False
+                time.sleep(1)
+        return False
 
     def _start_server(self) -> None:
         with self._lock:
@@ -377,6 +485,10 @@ class Supervisor:
         problem = login_problem(password)
         if problem:
             return 400, {"error": problem}
+        problem = clock_problem()
+        if problem:
+            log(f"sign-in refused: {problem}")
+            return 409, {"error": f"Signing in has to wait: {problem}. Set the server's clock right first (NTP)."}
         with self._lock:
             if self._problem:
                 return 409, {"error": self._problem}
@@ -584,6 +696,8 @@ def make_handler(sup: Supervisor, token: str):
 
 def run() -> None:
     token = load_token()
+    for warning in hardening_warnings():
+        log(f"not as in compose.yaml: {warning}")
     sup = Supervisor()
     sup.check_volumes()
     httpd = ThreadingHTTPServer(("0.0.0.0", CONTROL_PORT), make_handler(sup, token))
@@ -600,6 +714,38 @@ def run() -> None:
         httpd.serve_forever()
     finally:
         sup.shutdown()
+
+
+def health_problem(snapshot: dict) -> str | None:
+    """Why the wrapper is unhealthy, from the supervisor's state; None if it is
+    not. Not being signed in yet is healthy: there is nothing wrong to fix."""
+    phase = snapshot.get("phase")
+    if phase == "needs_fix":
+        return snapshot.get("problem") or "the volumes are not writable"
+    if phase == "waiting_for_clock":
+        return f"waiting for the clock: {snapshot.get('clock')}"
+    if not (snapshot.get("auth") or {}).get("ok", True):
+        return f"Apple refuses the session: {snapshot['auth'].get('problem')}"
+    if snapshot.get("restarts", 0) >= HEALTH_MAX_RESTARTS:
+        return f"wrapper-lite keeps exiting ({snapshot['restarts']} times in a row)"
+    return None
+
+
+def cli_health() -> int:
+    """Docker's health check: `python3 /app/supervisor.py health`. Prints the
+    state, or why it is unhealthy (docker inspect shows it); exit 1 then."""
+    try:
+        with open(TOKEN_FILE) as f:  # only read: load_token() would make one
+            token = f.read().strip()
+        req = urllib.request.Request(f"http://127.0.0.1:{CONTROL_PORT}/health", headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            snapshot = json.loads(resp.read())
+    except (OSError, ValueError) as e:
+        print(f"unhealthy: the supervisor does not answer ({e})")
+        return 1
+    problem = health_problem(snapshot)
+    print(f"unhealthy: {problem}" if problem else f"healthy: {snapshot.get('phase')}")
+    return 1 if problem else 0
 
 
 def cli_login() -> int:
@@ -645,4 +791,6 @@ def cli_login() -> int:
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "login":
         sys.exit(cli_login())
+    if len(sys.argv) > 1 and sys.argv[1] == "health":
+        sys.exit(cli_health())
     run()
