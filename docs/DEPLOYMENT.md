@@ -208,7 +208,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.17.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.17.1 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -241,10 +241,37 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.17.0:app` (or
-`…:wrapper`), and copy `security_opt`, `cap_drop`, volumes and ports from
-`compose.yaml` (and `compose.library.yaml` for a library): the wrapper does not start without its three relaxed
-options (`compose.yaml` explains each).
+instead, use `build: https://github.com/bhadid/calavera.git#v0.17.1:app` (or
+`…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
+volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
+library): the wrapper does not start without its three relaxed options
+(`compose.yaml` explains each). Each release's notes list the changes to the
+compose files under **Compose changes**, so a copy can be kept in step.
+
+The `.env` names are not the names inside the containers. What each one
+becomes:
+
+| `.env` | In the containers |
+|---|---|
+| `BIND_ADDRESS`, `WEB_PORT` | app: published as `BIND_ADDRESS:WEB_PORT:8080`; `BIND_ADDRESS` is also added to `CALAVERA_ALLOWED_HOSTS` |
+| `ALLOWED_HOSTS` | app: `CALAVERA_ALLOWED_HOSTS` (comma-separated) |
+| `LOGIN` | app: `CALAVERA_LOGIN` (`on` or `off`) |
+| `APP_PASSWORD` | app: `CALAVERA_PASSWORD` |
+| `LIBRARY_PATH` | app: mounted at `/library` (`compose.library.yaml`), and `CALAVERA_LIBRARY_DIR=/library`. Both or neither: the variable without the mount stops the app. |
+| `DATA_PATH` | app: mounted at `/data` |
+| `STAGING_PATH` | app: mounted at `/staging` |
+| `SUBSONIC_URL` / `_USER` / `_PASSWORD` | app: `CALAVERA_SUBSONIC_URL` / `_USER` / `_PASSWORD` |
+| `PUID` / `PGID` | app: `user: PUID:PGID` |
+| `TZ` | both: `TZ` |
+
+Fixed in `compose.yaml`, to copy as they are: the app's
+`CALAVERA_WRAPPER_URL=http://wrapper:12340`,
+`CALAVERA_SUPERVISOR_URL=http://wrapper:12341` and
+`CALAVERA_CONTROL_TOKEN_FILE=/control/token`; the `control` volume (the
+wrapper at `/control`, the app at `/control:ro`); and the `wrapper-session`
+volume at `/app/rootfs/data`. [Keeping nothing](#keeping-nothing) adds
+`CALAVERA_IN_MEMORY=1`, `CALAVERA_STAGING_DIR=/ramdisk` and that RAM disk
+(`compose.in-memory.yaml`).
 
 ## 3. Behind a reverse proxy
 
@@ -533,6 +560,10 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.17.1
+
+Nothing to do.
 
 ### Upgrading to 0.17.0
 

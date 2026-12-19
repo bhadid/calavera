@@ -272,7 +272,8 @@ a login proxy in front checks the sign-in again at that moment.
 ```
 browser ─POST /api/account/login─▶ app ─POST /login─▶ supervisor
                                                          │ stops the serving wrapper-lite
-                                                         │ runs: wrapper-lite --login <id>:<pw> --code-from-file
+                                                         │ runs: wrapper-lite, with --login <id>:<pw> --code-from-file
+                                                         │   in a named pipe (LITE_ARGS_FILE), not on its command line
                                                          │ sees "2FA: true" in its output
 browser ◀─ status: awaiting_2fa (polled via /api/status) ┘
 browser ─POST /api/account/code──▶ app ─POST /login/2fa─▶ supervisor writes 2fa.txt

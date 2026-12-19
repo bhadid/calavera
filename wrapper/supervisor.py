@@ -28,6 +28,7 @@ Standard library only, so the image needs nothing beyond `python3`.
 from __future__ import annotations
 
 import collections
+import errno
 import getpass
 import json
 import os
@@ -56,6 +57,14 @@ LOG_LINES = 200
 SESSION_FILE = os.path.join(DATA_DIR, "MUSIC_TOKEN")
 TWOFA_FILE = os.path.join(DATA_DIR, "2fa.txt")
 CODE_RE = re.compile(r"^\d{6}$")
+# The sign-in's arguments, the Apple ID and password among them, reach lite
+# through a named pipe it reads at start (LITE_ARGS_FILE, one argument per
+# line), not its command line: every user of the host can read that
+# (ps, /proc/<pid>/cmdline), for the minutes a sign-in waits for its code.
+# The pipe is on the rootfs/etc RAM disk, so nothing is written to disk.
+ARGS_PIPE = os.path.join(APP_DIR, "rootfs", "etc", ".login-args")
+ARGS_PIPE_IN_CHROOT = "/etc/.login-args"
+ARGS_PIPE_WAIT_S = 30
 # wrapper-lite logs the first characters of its tokens: "dev=eyJra...
 # music=ApA..." and "using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)".
 TOKEN_RE = re.compile(r"\b(dev|music)=[^\s)]+")
@@ -117,6 +126,40 @@ def prepare_rootfs(app_dir: str = APP_DIR) -> None:
             open(path, "a").close()
     except OSError as e:
         log(f"cannot create {path}: {e}")
+
+
+def login_problem(password: str) -> str | None:
+    """Why lite could not be given this password, if it cannot: it reads one
+    argument per line and trims spaces and tabs at both ends."""
+    if any(c in password for c in "\r\n\0"):
+        return "Passwords with line breaks cannot be used."
+    if password != password.rstrip(" \t"):
+        return "Passwords that end in a space or tab cannot be used."
+    return None
+
+
+def hand_over_args(path: str, args: list[str], proc: subprocess.Popen, timeout: float = ARGS_PIPE_WAIT_S) -> bool:
+    """Write `args`, one per line, into the named pipe at `path` once `proc`
+    opens it to read; False if it exits or `timeout` passes first."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as e:
+            if e.errno != errno.ENXIO:  # ENXIO: no reader yet
+                raise
+        if proc.poll() is not None or time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    try:
+        os.set_blocking(fd, True)
+        data = memoryview("".join(f"{a}\n" for a in args).encode())
+        while data:
+            data = data[os.write(fd, data):]
+    finally:
+        os.close(fd)
+    return True
 
 
 def log(msg: str) -> None:
@@ -331,6 +374,9 @@ class Supervisor:
         email = email.strip()
         if not email or not password:
             return 400, {"error": "Apple ID and password are required."}
+        problem = login_problem(password)
+        if problem:
+            return 400, {"error": problem}
         with self._lock:
             if self._problem:
                 return 409, {"error": self._problem}
@@ -345,10 +391,19 @@ class Supervisor:
         except OSError:
             pass
 
+        args = ["--login", f"{email}:{password}", "--code-from-file", "--base-dir", BASE_DIR_IN_CHROOT]
         try:
             prepare_rootfs()
+            try:
+                os.remove(ARGS_PIPE)
+            except FileNotFoundError:
+                pass
+            os.mkfifo(ARGS_PIPE, 0o600)
+            # lite ignores its command line when LITE_ARGS_FILE is set; the
+            # launcher only reads --base-dir from it.
             proc = subprocess.Popen(
-                [BIN, "--login", f"{email}:{password}", "--code-from-file", "--base-dir", BASE_DIR_IN_CHROOT],
+                [BIN, "--base-dir", BASE_DIR_IN_CHROOT],
+                env={**os.environ, "LITE_ARGS_FILE": ARGS_PIPE_IN_CHROOT},
                 cwd=APP_DIR,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -358,6 +413,10 @@ class Supervisor:
                 start_new_session=True,
             )
         except OSError as e:
+            try:
+                os.remove(ARGS_PIPE)
+            except OSError:
+                pass
             with self._lock:
                 self._login = {"state": "failed", "message": f"Could not start wrapper-lite: {e}", "twofa_deadline": None}
                 self._redact = None
@@ -365,9 +424,26 @@ class Supervisor:
         del password
         with self._lock:
             self._login_proc = proc
+        threading.Thread(target=self._feed_login, args=(proc, args), daemon=True).start()
+        del args
         log("sign-in started")  # not the Apple ID: logs are often shared
         threading.Thread(target=self._watch_login, args=(proc,), daemon=True).start()
         return 202, {"ok": True}
+
+    def _feed_login(self, proc: subprocess.Popen, args: list[str]) -> None:
+        """Hand the sign-in's arguments to lite, then remove the pipe."""
+        try:
+            if not hand_over_args(ARGS_PIPE, args, proc):
+                log("wrapper-lite did not read its sign-in arguments")
+                self._stop_proc(proc)
+        except OSError as e:
+            log(f"cannot hand the sign-in to wrapper-lite: {e}")
+            self._stop_proc(proc)
+        finally:
+            try:
+                os.remove(ARGS_PIPE)
+            except OSError:
+                pass
 
     def _watch_login(self, proc: subprocess.Popen) -> None:
         last_problem = ""

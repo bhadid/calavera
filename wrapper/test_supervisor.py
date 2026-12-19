@@ -5,9 +5,11 @@
 import unittest
 
 import os
+import subprocess
+import sys
 import tempfile
 
-from supervisor import AuthWatch, is_key_line, prepare_rootfs, redact_tokens
+from supervisor import AuthWatch, hand_over_args, is_key_line, login_problem, prepare_rootfs, redact_tokens
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
@@ -107,3 +109,35 @@ class RootfsTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(path))
             prepare_rootfs(app)  # already there: left alone
             self.assertEqual(os.path.getsize(path), 0)
+
+
+# Stands in for lite: opens the pipe named in LITE_ARGS_FILE and prints what it read.
+READER = "import os; print(open(os.environ['LITE_ARGS_FILE']).read(), end='')"
+
+
+class LoginArgsTest(unittest.TestCase):
+    def test_the_arguments_go_through_the_pipe_not_the_command_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = os.path.join(tmp, "args")
+            os.mkfifo(pipe, 0o600)
+            args = ["--login", "someone@example.com:pass word", "--code-from-file"]
+            proc = subprocess.Popen([sys.executable, "-c", READER], env={**os.environ, "LITE_ARGS_FILE": pipe},
+                                    stdout=subprocess.PIPE, text=True)
+            self.assertTrue(hand_over_args(pipe, args, proc, timeout=10))
+            out, _ = proc.communicate(timeout=10)
+            self.assertEqual(out.splitlines(), args)
+            self.assertNotIn("pass word", " ".join(proc.args))
+
+    def test_a_reader_that_exits_first_is_given_up_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = os.path.join(tmp, "args")
+            os.mkfifo(pipe, 0o600)
+            proc = subprocess.Popen([sys.executable, "-c", "pass"])
+            proc.wait()
+            self.assertFalse(hand_over_args(pipe, ["--login", "a:b"], proc, timeout=10))
+
+    def test_passwords_lite_would_change_are_refused(self):
+        self.assertIsNone(login_problem("in the middle is fine"))
+        self.assertIsNone(login_problem(" leading is fine"))
+        for bad in ("ends in space ", "ends in tab\t", "two\nlines", "cr\r", "nul\0"):
+            self.assertIsNotNone(login_problem(bad), bad)
