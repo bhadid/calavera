@@ -156,6 +156,10 @@ export function QueuePage() {
                 <>
                   <strong>The wrapper cannot start.</strong> Downloads will fail until it is fixed. <Link to="/account">Account</Link>
                 </>
+              ) : wrapper.phase === "waiting_for_clock" ? (
+                <>
+                  <strong>Waiting for the server's clock.</strong> Downloads start once it is right. <Link to="/account">Account</Link>
+                </>
               ) : !wrapper.auth.ok ? (
                 <>
                   <strong>The Apple Music session has expired.</strong> {wrapper.auth.problem}

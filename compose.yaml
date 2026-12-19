@@ -52,6 +52,15 @@ services:
     expose:
       - "12340"
       - "12341"
+    # Unhealthy when the supervisor does not answer, the volumes are not
+    # writable, the clock is wrong, Apple refuses the session or
+    # wrapper-lite keeps exiting. Not signed in yet counts as healthy.
+    healthcheck:
+      test: ["CMD", "python3", "/app/supervisor.py", "health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     # Only on its own network, shared with the app: wrapper-lite's API on
     # 12340 has no password, so nothing else may reach it, also not a proxy
     # or media server added to the app's network.

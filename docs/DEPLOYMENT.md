@@ -177,15 +177,23 @@ it at once.
 
 ### The host clock
 
-Start Docker only after the clock is right. Apple's servers reject a session
-that is used with a wrong time, and once that happens it stays rejected:
-downloads fail until someone signs in again. This has happened in practice,
-after a server booted with its hardware clock years off; the time was
-corrected within minutes, but the containers had already started.
+The clock must be right. Apple's servers reject a session that is used with
+a wrong time, and once that happens it stays rejected: downloads fail until
+someone signs in again. This has happened in practice, after a server
+booted with its hardware clock years off; the time was corrected within
+minutes, but the containers had already started.
 
-This is a host setting and affects all containers. On Debian and other
-systemd hosts with `systemd-timesyncd`, make Docker wait for the first time
-synchronisation, for at most three minutes:
+Since 0.18.0 the wrapper guards against this itself: before it starts
+wrapper-lite or a sign-in, it compares its clock with the `Date` of an
+answer from `music.apple.com`. While they differ by more than a minute, or
+Apple cannot be reached, it waits and checks again every 15 seconds. The
+account shows *Waiting for clock*, and the wrapper's health check reports
+it.
+
+Optionally, make the whole host wait for the clock as well. This is a host
+setting and affects all containers. On Debian and other systemd hosts with
+`systemd-timesyncd`, make Docker wait for the first time synchronisation,
+for at most three minutes:
 
 ```bash
 sudo systemctl enable systemd-time-wait-sync.service
@@ -199,8 +207,7 @@ Docker by itself waits only for `time-set.target`, which is reached as soon
 as the clock has *some* value, for example the time saved at the last
 shutdown. `time-sync.target` waits until the time has actually been
 synchronised over the network. Without the timeout, a host that cannot
-reach a time server would never start Docker. If Calavera did start with a
-wrong clock, it says so: the account shows *Session expired*.
+reach a time server would never start Docker.
 
 ## 2. Install
 
@@ -208,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.17.1 https://github.com/bhadid/calavera.git
+git clone --branch v0.18.0 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -241,7 +248,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.17.1:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.18.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options
@@ -454,7 +461,7 @@ describes how it behaves in use.
 
 ```bash
 docker compose up -d
-docker compose ps        # app: "healthy" after about 15 seconds
+docker compose ps        # app: "healthy" after about 15 seconds, wrapper after about a minute
 ```
 
 Open `http://<host>:8080` (or the proxy's URL). The first time, Calavera
@@ -560,6 +567,14 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.18.0
+
+Nothing to do; `docker compose up -d` picks up the new health check. The
+wrapper now waits for a right clock before it starts (see [The host
+clock](#the-host-clock)): the host setting described there is optional
+from now on. With a compose file of your own, add the wrapper's
+`healthcheck` from `compose.yaml`.
 
 ### Upgrading to 0.17.1
 
@@ -776,6 +791,7 @@ with a sign-in yet.
 | *Cross-site request refused* (403) on every change | The reverse proxy changes the `Host` header; pass the original on. |
 | Queue shows no live progress behind a proxy | The proxy buffers `/api/events`; turn buffering off for it. |
 | Behind a login proxy, signing in fails or loops (oauth2-proxy: *PKCE code challenge did not match*) | The proxy redirects every request to the sign-in, not only page loads; see [a login in front](#a-login-in-front). |
+| "Waiting for clock" | The server's clock differs from Apple's by more than a minute, or Apple cannot be reached: `docker compose logs wrapper` says which. The wrapper starts by itself once the clock is right; check the host's time synchronisation (`timedatectl`). See [The host clock](#the-host-clock). |
 | "Wrapper offline" | `docker compose logs wrapper`. `unshare` or `mount ... failed` means the `security_opt` entries in `compose.yaml` are not in effect. |
 | "Wrapper needs a fix" | Volumes from 0.5.0 or older still belong to root; see [Upgrading from 0.5.0 or older](#upgrading-from-050-or-older). |
 | Jobs fail with "Not signed in" | The Account page, and the wrapper log at the bottom of it. |

@@ -161,7 +161,10 @@ export function AccountPage() {
     if (loginState === "succeeded") setAgain(false);
   }, [loginState]);
   // While the wrapper starts with a new session there is nothing to fill in.
-  const showForm = wrapper ? again || inProgress || (!wrapper.ready && wrapper.phase !== "starting") : false;
+  // Nor while it waits for the clock: Apple would not get a sign-in either.
+  const showForm = wrapper
+    ? again || inProgress || (!wrapper.ready && wrapper.phase !== "starting" && wrapper.phase !== "waiting_for_clock")
+    : false;
   const expired = wrapper?.phase === "running" && !wrapper.auth.ok && !inProgress;
 
   return (
@@ -181,6 +184,12 @@ export function AccountPage() {
           {wrapper.reachable && wrapper.phase === "needs_fix" && (
             <Notice tone="bad" role="alert">
               <strong>The wrapper cannot use its volumes.</strong> {wrapper.problem}
+            </Notice>
+          )}
+          {wrapper.phase === "waiting_for_clock" && (
+            <Notice tone="warn" role="alert">
+              <strong>Waiting for the server's clock.</strong> Apple would refuse a session started now: {wrapper.clock}.
+              The wrapper starts by itself once the clock is right (NTP).
             </Notice>
           )}
           {expired && (
@@ -206,6 +215,8 @@ export function AccountPage() {
                           ? "The session has expired. Sign in again to keep downloading."
                           : wrapper.phase === "starting"
                             ? "A session exists; the wrapper is starting."
+                            : wrapper.phase === "waiting_for_clock"
+                              ? "The wrapper starts once the server's clock is right."
                             : inProgress
                               ? "Signing in…"
                               : "Sign in once; the session is kept until Apple ends it."}

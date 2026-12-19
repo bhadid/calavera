@@ -292,10 +292,26 @@ The app counts the wrapper as ready only when it lists storefronts and
 of the wrapper container it is found again at the next refresh (every 30
 minutes) or download.
 
+Before it starts wrapper-lite, and before a sign-in, the supervisor compares
+its clock with the `Date` header of a `HEAD` request to `music.apple.com`,
+without checking the certificate (a clock years off would fail that check;
+the date is only compared). While they differ by more than a minute, or no
+answer comes, it waits and checks every 15 seconds: phase
+`waiting_for_clock`, with the reason in `clock`. A sign-in is refused with
+that reason. Once running, wrapper-lite is not checked again.
+
+`python3 /app/supervisor.py health` is the wrapper's Docker health check. It
+asks `/health` with the token from the `control` volume and fails when the
+supervisor does not answer, the volumes are not writable, it waits for the
+clock, `auth.ok` is false, or wrapper-lite exited quickly three times in a
+row. Not being signed in counts as healthy. At start the supervisor also
+logs any option of `compose.yaml` it runs without that it can see (a
+writable image, missing RAM disks, `no-new-privileges`, capabilities, root).
+
 The supervisor requires a bearer token on every request. It creates the token
 on first start in the `control` volume, which only these two containers mount.
-The password exists in the supervisor only until the sign-in process has been
-started, and it is masked in any wrapper output that echoes it.
+The password exists in the supervisor only until wrapper-lite has read it
+from the pipe, and it is masked in any wrapper output that echoes it.
 
 ## Going easy on Apple's catalogue
 
