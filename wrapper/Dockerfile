@@ -1,4 +1,4 @@
-# wrapper-lite (WorldObservationLog/wrapper, branch "lite") built from source
+# wrapper-lite (SyngUp/wrapper, branch "lite") built from source
 # at a pinned commit, plus Calavera's supervisor.
 #
 # Upstream publishes no wrapper-lite releases, so this compiles it the same way
@@ -11,7 +11,7 @@
 # Base images are pinned by digest as well as tag; Dependabot proposes
 # updates to both.
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS build
-ARG WRAPPER_REPO=https://github.com/WorldObservationLog/wrapper
+ARG WRAPPER_REPO=https://github.com/SyngUp/wrapper
 # The pinned wrapper-lite commit. Updating it: see docs/DEPLOYMENT.md, "The
 # pinned components" (.github/scripts/check-upstream.sh reads this line).
 ARG WRAPPER_REF=c2d7f4eb7d658b2f8042a5c69a758e1e66260c20

@@ -37,7 +37,7 @@ as FLAC: into your own music library, or straight to your phone or laptop.
   risk.
 - The downloading and decryption are done by two separate projects,
   [amdl](https://github.com/zhaarey/apple-music-downloader) and
-  [wrapper-lite](https://github.com/WorldObservationLog/wrapper/tree/lite),
+  [wrapper-lite](https://github.com/SyngUp/wrapper/tree/lite),
   which are fetched when you build the images. Nothing of theirs is in this
   repository, and no ready-made images are published.
 
@@ -100,7 +100,7 @@ code, then go to **Account** in the menu and sign in to Apple Music.
 
 Calavera is a front end. The hard parts are done by
 [amdl](https://github.com/zhaarey/apple-music-downloader) and
-[wrapper-lite](https://github.com/WorldObservationLog/wrapper), which Calavera
+[wrapper-lite](https://github.com/SyngUp/wrapper), which Calavera
 downloads at build time and does not redistribute.
 
 ## Licence

@@ -12,7 +12,7 @@
 set -euo pipefail
 
 AMDL_REPO="zhaarey/apple-music-downloader"
-WRAPPER_REPO="WorldObservationLog/wrapper"
+WRAPPER_REPO="SyngUp/wrapper"
 WRAPPER_BRANCH="lite"
 APP_DOCKERFILE="app/Dockerfile"
 WRAPPER_DOCKERFILE="wrapper/Dockerfile"
