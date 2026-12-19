@@ -20,7 +20,7 @@ instead of an issue.
 Not something an issue here can help with: Apple accounts and
 subscriptions, and faults in
 [amdl](https://github.com/zhaarey/apple-music-downloader) or
-[wrapper-lite](https://github.com/WorldObservationLog/wrapper) themselves.
+[wrapper-lite](https://github.com/SyngUp/wrapper) themselves.
 
 ## Changing the code
 

@@ -58,7 +58,7 @@ Worth reporting, for example:
 ## Other projects
 
 [amdl](https://github.com/zhaarey/apple-music-downloader),
-[wrapper-lite](https://github.com/WorldObservationLog/wrapper) and ffmpeg are
+[wrapper-lite](https://github.com/SyngUp/wrapper) and ffmpeg are
 separate programs that Calavera fetches at build time. Problems in them
 belong with their maintainers; a problem in how Calavera uses them belongs
 here.

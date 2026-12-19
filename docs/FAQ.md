@@ -8,7 +8,7 @@
 No. Calavera needs Linux on x86-64, so it does not run on a Raspberry Pi,
 an ARM server, or Docker on an Apple Silicon Mac.
 
-The reason is [wrapper-lite](https://github.com/WorldObservationLog/wrapper/tree/lite),
+The reason is [wrapper-lite](https://github.com/SyngUp/wrapper/tree/lite),
 which holds the Apple Music session and decrypts the music. It loads the
 x86-64 build of Apple Music's Android libraries and is compiled with an
 x86-64 toolchain. Even its own QEMU launcher starts an x86-64 virtual
