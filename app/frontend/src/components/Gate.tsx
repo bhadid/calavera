@@ -31,10 +31,19 @@ export function Gate({ children }: { children: ReactNode }) {
     }, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
   }, []);
 
+  // The skulls stop while something is typed in a field here (the
+  // password, the setup code), and drift again once it is left or emptied.
+  const [typing, setTyping] = useState(false);
+  const noteTyping = () =>
+    requestAnimationFrame(() => {
+      const field = document.activeElement;
+      setTyping(field instanceof HTMLInputElement && field.closest(".gate") !== null && field.value !== "");
+    });
+
   if (state?.signed_in) return <>{children}</>;
   return (
-    <main className="gate">
-      <Backdrop />
+    <main className="gate" onFocus={noteTyping} onBlur={noteTyping} onInput={noteTyping}>
+      <Backdrop active={!typing} />
       <div className="gate-body">
         <DotsLogo size={112} />
         {failed ? (

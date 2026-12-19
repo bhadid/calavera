@@ -215,10 +215,11 @@ a {
   will-change: transform;
   animation: backdrop-fall linear infinite;
 }
-/* Still, as chosen under Settings → Appearance (src/lib/backdrop.ts). */
+/* Still, as chosen under Settings → Appearance (src/lib/backdrop.ts), until
+   Backdrop.tsx takes over: paused, not removed, so the skulls stay where
+   they are when the drift stops or starts. */
 [data-backdrop="still"] .backdrop > div {
-  animation: none;
-  will-change: auto;
+  animation-play-state: paused;
 }
 @keyframes backdrop-fall {
   to {

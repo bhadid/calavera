@@ -306,7 +306,7 @@ export function SettingsPage() {
             <div className="setting">
               <div className="setting-text">
                 <strong id="backdrop-label">Animated background</strong>
-                <span id="backdrop-help">The drifting skulls behind the page. Kept in this browser.</span>
+                <span id="backdrop-help">The skulls behind the page drift while downloads run. Kept in this browser.</span>
               </div>
               <div className="setting-control">
                 <Switch checked={movingBackdrop} onChange={setMovingBackdrop} labelledBy="backdrop-label" describedBy="backdrop-help" />
