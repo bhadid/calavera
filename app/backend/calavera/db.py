@@ -1,4 +1,4 @@
-"""SQLite persistence: jobs, their log lines, and the settings document.
+"""SQLite persistence: jobs, their log lines, sessions, and the settings document.
 
 One connection guarded by a lock. Every call is a short, local operation, so
 it is safe to call from the event loop without a thread hop. Without a path
@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     error       TEXT NOT NULL DEFAULT '',
     result      TEXT NOT NULL DEFAULT '[]',
     options     TEXT NOT NULL DEFAULT '{}',
+    session_id  TEXT NOT NULL DEFAULT '',
+    session_name TEXT NOT NULL DEFAULT '',
     created_at  REAL NOT NULL,
     started_at  REAL,
     finished_at REAL,
@@ -44,6 +46,14 @@ CREATE TABLE IF NOT EXISTS job_logs (
     ts     REAL NOT NULL,
     line   TEXT NOT NULL,
     PRIMARY KEY (job_id, seq)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id         TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    access     TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    seen_at    REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
@@ -58,6 +68,10 @@ _ADDED_COLUMNS = {
     "artists": "TEXT NOT NULL DEFAULT '[]'",
     "artwork_colors": "TEXT NOT NULL DEFAULT 'null'",
     "fetched_at": "REAL",
+    # Who added the job: the session's id (never its token) and its name,
+    # which stays with the job after the session ended. Empty: not known.
+    "session_id": "TEXT NOT NULL DEFAULT ''",
+    "session_name": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -76,6 +90,11 @@ class Database:
             for name, definition in _ADDED_COLUMNS.items():
                 if name not in columns:
                     self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            # Until 0.19.0 a job without a destination went to the library.
+            self._conn.execute(
+                "UPDATE jobs SET options = json_set(options, '$.destination', 'library') "
+                "WHERE json_extract(options, '$.destination') IS NULL"
+            )
 
     def close(self) -> None:
         with self._lock:
@@ -143,6 +162,55 @@ class Database:
                 "SELECT seq, ts, line FROM job_logs WHERE job_id = ? ORDER BY seq", (job_id,)
             ).fetchall()
         return [dict(r) for r in rows]
+
+    # -- sessions ----------------------------------------------------------------
+    # Every change is one statement on the rows it concerns: a session that
+    # was ended cannot come back through another one being written.
+    def insert_session(self, session: dict[str, Any]) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO sessions (id, token_hash, access, name, created_at, seen_at) "
+                "VALUES (:id, :token_hash, :access, :name, :created_at, :seen_at)", session)
+
+    def get_session(self, token_hash: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM sessions WHERE token_hash = ?", (token_hash,)).fetchone()
+        return dict(row) if row else None
+
+    def list_sessions(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM sessions ORDER BY seen_at DESC, created_at DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def touch_session(self, session_id: str, now: float) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE sessions SET seen_at = ? WHERE id = ?", (now, session_id))
+
+    def rename_session(self, session_id: str, name: str) -> bool:
+        """Also renames it on the jobs it added."""
+        with self._lock:
+            found = self._conn.execute("UPDATE sessions SET name = ? WHERE id = ?", (name, session_id)).rowcount > 0
+            if found:
+                self._conn.execute("UPDATE jobs SET session_name = ? WHERE session_id = ?", (name, session_id))
+        return found
+
+    def delete_session(self, session_id: str) -> bool:
+        with self._lock:
+            return self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,)).rowcount > 0
+
+    def delete_sessions(self, keep: str = "") -> int:
+        """End every session but `keep`; returns how many."""
+        with self._lock:
+            return self._conn.execute("DELETE FROM sessions WHERE id != ?", (keep,)).rowcount
+
+    def prune_sessions(self, seen_before: float, limit: int) -> None:
+        """Drop sessions not used since `seen_before`, and all but the
+        `limit` last used ones."""
+        with self._lock:
+            self._conn.execute("DELETE FROM sessions WHERE seen_at < ?", (seen_before,))
+            self._conn.execute(
+                "DELETE FROM sessions WHERE id NOT IN "
+                "(SELECT id FROM sessions ORDER BY seen_at DESC, created_at DESC LIMIT ?)", (limit,))
 
     # -- key/value ---------------------------------------------------------------
     def get_kv(self, key: str) -> Any | None:

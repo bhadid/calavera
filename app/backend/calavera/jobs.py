@@ -24,7 +24,10 @@ Job options (stored with the job)
     track_ids  list of song ids: download only these songs of the album
     merge      add tracks to an album folder that already exists
     resume     skip the download and continue with the files in staging
-    destination  "device": end as `ready`. Absent: the library.
+    destination  "device": end as `ready`; "library": import (LibraryJobs)
+
+Each job also keeps which session added it (`session_id`, `session_name`;
+empty with LOGIN=off, and for jobs from before 0.19.0).
 
 What a job downloads is decided in `_plan`: songs Apple does not offer are
 left out up front (that is expected, not a failure), and so are tracks the
@@ -62,6 +65,10 @@ SWEEP_SECONDS = 120  # how often expired downloads are looked for
 # A download sent completely is kept this much longer: time to download it
 # again if saving failed, or to fetch it on another device.
 FETCHED_GRACE = 600
+# Not events for the browser, but notes to its stream (routes/jobs.py): check
+# the session again, or end, so that the browser opens a new one.
+RECHECK = {"type": "recheck"}
+STREAM_ENDS = {"type": "ends"}
 _JOB_ID = re.compile(r"^[0-9a-f]{12}$")  # see enqueue
 
 
@@ -249,9 +256,20 @@ class JobManager:
             try:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
-                # A client that stopped reading: drop it, its stream ends and
-                # the browser reconnects and reloads the job list.
+                # A client that stopped reading: its stream ends, and the
+                # browser reconnects and reloads the job list.
                 self._subscribers.discard(queue)
+                while not queue.empty():
+                    queue.get_nowait()
+                queue.put_nowait(STREAM_ENDS)
+
+    def recheck_streams(self) -> None:
+        """Have every event stream check its session now: one was ended."""
+        self._publish(RECHECK)
+
+    def session_renamed(self, session_id: str, name: str) -> None:
+        """The jobs a session added carry its new name (see db.rename_session)."""
+        self._publish({"type": "session", "id": session_id, "name": name})
 
     def _update(self, job_id: str, *, throttle: bool = False, **fields: Any) -> None:
         self._db.update_job(job_id, **fields)
@@ -303,10 +321,14 @@ class JobManager:
         return self._db.get_logs(job_id)
 
     # -- commands ----------------------------------------------------------------
-    def enqueue(self, raw_url: str, track_ids: list[str] | None = None, destination: str | None = None) -> dict[str, Any]:
+    def enqueue(
+        self, raw_url: str, track_ids: list[str] | None = None, destination: str | None = None,
+        session: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Add a job. `track_ids` limits an album job to those songs;
         `destination` "device" keeps the files for the browser, "library"
         (with LibraryJobs) imports them; None: the first of `destinations`.
+        `session`: the one that asks (Auth.session), None if unknown.
         Raises urls.UnsupportedUrl or JobError (duplicate, or a destination
         this edition does not have)."""
         destination = destination or self.destinations[0]
@@ -319,8 +341,7 @@ class JobManager:
         # Choosing specific songs is an explicit wish to have them, also when
         # the album folder is already there.
         options["merge"] = parsed.kind == "song" or "track_ids" in options
-        if destination == "device":
-            options["destination"] = "device"
+        options["destination"] = destination
         for job in self._db.list_jobs(ACTIVE):
             same_target = (job["kind"], job["apple_id"]) == (parsed.kind, parsed.apple_id)
             if (
@@ -336,6 +357,8 @@ class JobManager:
             "apple_id": parsed.apple_id,
             "status": "queued",
             "options": options,
+            "session_id": session["id"] if session else "",
+            "session_name": session["name"] if session else "",
             "created_at": time.time(),
         }
         self._db.insert_job(job)
@@ -529,7 +552,7 @@ class JobManager:
         self, job: dict[str, Any], albums: list[tuple[str, str, Path]], quality: list[tuple[int, int]], plan: Plan | None,
     ) -> None:
         """Deliver a job that is not for the device, and finish it."""
-        raise JobError(f"Unknown destination {job['options'].get('destination', 'library')!r}.")
+        raise JobError(f"Unknown destination {job['options'].get('destination')!r}.")
 
     # -- stages ------------------------------------------------------------------
     async def _preflight(self, job: dict[str, Any]) -> None:

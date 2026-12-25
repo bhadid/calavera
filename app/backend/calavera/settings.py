@@ -15,6 +15,12 @@ from pydantic import BaseModel, Field, field_validator
 NAME_MAX = 30
 
 
+def tidy_line(value: str) -> str:
+    """One line of text: control characters dropped, runs of white space
+    made one space, none at either end."""
+    return " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())
+
+
 class Settings(BaseModel):
     model_config = {"extra": "ignore"}
 
@@ -49,8 +55,4 @@ class Settings(BaseModel):
     @field_validator("name", mode="before")
     @classmethod
     def _tidy_name(cls, value: object) -> object:
-        # One line of text: control characters dropped, runs of white space
-        # made one space, none at either end.
-        if not isinstance(value, str):
-            return value
-        return " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())
+        return tidy_line(value) if isinstance(value, str) else value

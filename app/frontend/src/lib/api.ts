@@ -12,6 +12,7 @@ import type {
   OtherReleases,
   ReleaseGroup,
   SearchResults,
+  SessionInfo,
   Settings,
   Storefront,
   Status,
@@ -112,6 +113,12 @@ export const api = {
   signIn: (password: string) => request<unknown>("POST", "/auth/login", { password }),
   signOut: () => request<unknown>("POST", "/auth/logout"),
   changePassword: (current: string, next: string) => request<unknown>("POST", "/auth/password", { current, new: next }),
+
+  sessions: () => request<{ sessions: SessionInfo[] }>("GET", "/auth/sessions").then((r) => r.sessions),
+  renameSession: (id: string, name: string) => request<{ name: string }>("PUT", `/auth/sessions/${id}`, { name }),
+  endSession: (id: string) => request<unknown>("DELETE", `/auth/sessions/${id}`),
+  /** Sign out every browser but this one. */
+  endOtherSessions: () => request<{ ended: number }>("DELETE", "/auth/sessions"),
 
   health: () => request<unknown>("GET", "/health"),
   status: () => request<Status>("GET", "/status"),

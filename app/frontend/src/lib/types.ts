@@ -23,8 +23,7 @@ export interface JobOptions {
   track_ids?: string[];
   merge?: boolean;
   resume?: boolean;
-  /** Absent: the library. */
-  destination?: Destination;
+  destination: Destination;
 }
 
 /** Colours Apple picked from a cover: its background and four text colours for it. */
@@ -58,6 +57,10 @@ export interface Job {
   error: string;
   result: JobResult[];
   options: JobOptions;
+  /** The browser that added the job (see SessionInfo), also after it signed
+   *  out; empty when not known. */
+  session_id: string;
+  session_name: string;
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
@@ -86,6 +89,8 @@ export interface LogLine {
 export type ServerEvent =
   | { type: "job"; job: Job }
   | { type: "removed"; id: string }
+  /** A signed-in browser was renamed. */
+  | { type: "session"; id: string; name: string }
   | { type: "log"; id: string; line: string; ts: number };
 
 export interface LoginState {
@@ -115,6 +120,8 @@ export interface Status {
   version: string;
   /** The queue and the settings live in memory: gone after a restart. */
   in_memory: boolean;
+  /** This browser's sign-in; null with LOGIN=off. */
+  session: { id: string; name: string } | null;
   wrapper: WrapperStatus;
   /** null without a music library. leftovers: imports interrupted by a crash,
    * left in the library's .calavera-incoming folder. */
@@ -122,6 +129,17 @@ export interface Status {
   /** kept (with a library only): files of finished jobs other than downloads waiting for a device. */
   staging: { free_bytes: number | null; total_bytes: number | null; kept_bytes?: number; kept_jobs?: number };
   storefront: string;
+}
+
+/** A browser signed in to Calavera. */
+export interface SessionInfo {
+  id: string;
+  /** "Safari on iPhone", until it is renamed. */
+  name: string;
+  created_at: number;
+  seen_at: number;
+  /** This browser. */
+  current: boolean;
 }
 
 /** An Apple Music store and the languages it offers (its default first). */

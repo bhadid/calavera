@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ..auth import COOKIE, SESSION_SECONDS, AuthError
+from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name
 from ..context import Context
 
 
@@ -28,12 +28,19 @@ class NewPassword(BaseModel):
     new: str = Field(min_length=1, max_length=1024)
 
 
+class SessionName(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
 def routes(ctx: Context) -> APIRouter:
     router = APIRouter()
-    auth, get_settings = ctx.auth, ctx.get_settings
+    auth, jobs, get_settings = ctx.auth, ctx.jobs, ctx.get_settings
 
     def client(request: Request) -> str:
         return request.client.host if request.client else "?"
+
+    def device(request: Request) -> str:
+        return device_name(request.headers.get("user-agent", ""))
 
     def with_session(request: Request, token: str, body: dict | None = None) -> JSONResponse:
         response = JSONResponse(body or {"ok": True})
@@ -57,7 +64,7 @@ def routes(ctx: Context) -> APIRouter:
     @router.post("/api/auth/setup")
     async def auth_setup(request: Request, body: Setup):
         try:
-            token = await asyncio.to_thread(auth.setup, body.code, body.password, client(request))
+            token = await asyncio.to_thread(auth.setup, body.code, body.password, client(request), device(request))
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
         return with_session(request, token)
@@ -73,7 +80,7 @@ def routes(ctx: Context) -> APIRouter:
     @router.post("/api/auth/login")
     async def auth_login(request: Request, body: Password):
         try:
-            token = await asyncio.to_thread(auth.login, body.password, client(request))
+            token = await asyncio.to_thread(auth.login, body.password, client(request), device(request))
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
         return with_session(request, token)
@@ -81,6 +88,7 @@ def routes(ctx: Context) -> APIRouter:
     @router.post("/api/auth/logout")
     async def auth_logout(request: Request):
         await asyncio.to_thread(auth.end_session, request.cookies.get(COOKIE))
+        jobs.recheck_streams()
         response = JSONResponse({"ok": True})
         response.delete_cookie(COOKIE, path="/")
         return response
@@ -91,6 +99,38 @@ def routes(ctx: Context) -> APIRouter:
             await asyncio.to_thread(auth.change_password, body.current, body.new, request.cookies.get(COOKIE), client(request))
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
+        jobs.recheck_streams()
         return {"ok": True}
+
+    # -- the signed-in browsers ----------------------------------------------------
+    @router.get("/api/auth/sessions")
+    async def list_sessions(request: Request):
+        """The signed-in browsers, this one first. None with LOGIN=off."""
+        return {"sessions": auth.sessions(request.cookies.get(COOKIE)) if auth.enabled else []}
+
+    @router.put("/api/auth/sessions/{session_id}")
+    async def rename_session(session_id: str, body: SessionName):
+        try:
+            name = auth.rename_session(session_id, body.name)
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        jobs.session_renamed(session_id, name)
+        return {"name": name}
+
+    @router.delete("/api/auth/sessions/{session_id}")
+    async def end_session(session_id: str):
+        try:
+            auth.end_session_by_id(session_id)
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        jobs.recheck_streams()
+        return {"ok": True}
+
+    @router.delete("/api/auth/sessions")
+    async def end_other_sessions(request: Request):
+        """Signs out every browser but this one."""
+        ended = auth.end_other_sessions(request.cookies.get(COOKIE))
+        jobs.recheck_streams()
+        return {"ended": ended}
 
     return router

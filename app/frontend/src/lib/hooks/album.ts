@@ -93,7 +93,7 @@ export function useAlbumPage(id: string, storefront?: string) {
           (j) =>
             j.apple_id === album.id &&
             (j.status === "queued" || j.status === "running") &&
-            (j.options.destination ?? "library") === destination,
+            j.options.destination === destination,
         )
       : undefined;
   const queued = queuedFor("library");

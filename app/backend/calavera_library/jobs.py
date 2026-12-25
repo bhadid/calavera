@@ -152,8 +152,9 @@ class LibraryJobs(JobManager):
         resume = bool(self._staged_tracks(job_id))
         if not resume:
             self.discard_files(job_id)
-        options = {k: v for k, v in job["options"].items() if k != "destination"}
-        self._requeue(job_id, {**options, "merge": True, "resume": resume}, "Run again to import")
+        # Also a download for the device: from here on it goes to the library.
+        options = {**job["options"], "destination": "library", "merge": True, "resume": resume}
+        self._requeue(job_id, options, "Run again to import")
 
     # -- destination hooks (see JobManager) ----------------------------------------
     async def _check_destination(self, job: dict[str, Any]) -> None:

@@ -19,8 +19,10 @@ and described in the [README](README.md) and in
 
 - The web UI's login is one household password (or none, with
   `LOGIN=off` behind a login proxy). Until it is chosen, the setup page
-  needs a code from the server's log. It is not meant to face the internet:
-  keep Calavera on your own network, or behind a reverse proxy with HTTPS.
+  needs a code from the server's log. Everyone who signs in has full
+  access; the list of signed-in browsers tells browsers apart, not people.
+  It is not meant to face the internet: keep Calavera on your own network,
+  or behind a reverse proxy with HTTPS.
 - The web UI is served over plain HTTP, so on a network you do not trust
   the password and the session cookie can be read in transit.
 - The wrapper container runs with relaxed seccomp, AppArmor and `/proc`
@@ -30,8 +32,6 @@ and described in the [README](README.md) and in
   settings (`/proc/sys`) or other root powers. Only the attack surface of the
   kernel itself is larger than in a default container. More in the
   [FAQ](docs/FAQ.md#why-does-the-wrapper-container-need-relaxed-security-options).
-- During a sign-in, the Apple ID password is visible in the wrapper
-  container's process list.
 - Behind a login proxy, an open live-update stream (`/api/events`) keeps
   sending queue updates for up to five minutes after a sign-out there: the
   proxy checks the sign-in when a stream opens, and a stream ends after five

@@ -146,7 +146,7 @@ def test_session_tokens_are_kept_hashed(tmp_path):
     a = auth_module.Auth(db, env_password="pw pw pw pw")
     token = a.new_session()
     assert a.session_valid(token) and not a.session_valid(token + "x") and not a.session_valid(None)
-    assert token not in str(db.get_kv(auth_module.SESSIONS_KEY))
+    assert token not in str(db.list_sessions())
 
 
 def test_a_page_load_renews_the_cookie(tmp_path):

@@ -23,7 +23,18 @@ On first start, Calavera asks you to choose its password, with a setup code
 from its log (`docker compose logs app | grep "setup code"`). A sign-in
 lasts 30 days from its last use. Under **Account → Calavera**, *Change…*
 changes the password (and signs out every other browser), and *Sign out*
-signs out this browser. If the password is forgotten:
+signs out this browser.
+
+**Signed-in browsers** lists every browser that is signed in, with when it
+signed in and was last used. Each has a name made from what the browser says
+it is (*Safari on iPhone*), which can be wrong: *Rename* gives it a better
+one. *Sign out* ends one session, *Sign out others* all but this one. Whoever
+knows the password can sign in again, so to keep someone out, change the
+password as well. The Queue shows from which browser a download was added;
+the name stays with the download after that browser signed out.
+
+With the password in `.env` (`APP_PASSWORD`), changing it there signs nobody
+out: use *Sign out others* after it. If the password is forgotten:
 
 ```bash
 docker compose exec app python -m calavera reset-password
@@ -36,10 +47,9 @@ two-factor authentication a code field appears, with ten minutes to enter
 the 6-digit code.
 
 - The Apple password goes from your browser to Calavera, on to the wrapper
-  container, and is handed to wrapper-lite as a command-line argument (the
-  only interface it offers). It is not written to disk, not logged, and not
-  kept in memory after the sign-in process has started. It is visible in the
-  wrapper container's process list while the sign-in runs.
+  container, and is handed to wrapper-lite through a named pipe on a RAM
+  disk. It is not written to disk, not logged, not in the process list, and
+  not kept in memory after the sign-in process has read it.
 - The UI is served over plain HTTP. On a network you do not trust, use the
   terminal instead:
   `docker compose exec wrapper python3 /app/supervisor.py login`

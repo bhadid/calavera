@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from .. import audio, bundle, urls
 from ..context import Context
-from ..jobs import JobError, StagedAlbum
+from ..jobs import RECHECK, STREAM_ENDS, JobError, StagedAlbum
 from ..naming import folder_name
 from ..responses import WhenSent, attachment, audio_type, reaches_end
 
@@ -41,24 +41,25 @@ class NewJobs(BaseModel):
 
 def routes(ctx: Context) -> APIRouter:
     router = APIRouter()
-    jobs, library, signed_in = ctx.jobs, ctx.library, ctx.signed_in
+    jobs, library = ctx.jobs, ctx.library
 
     @router.get("/api/jobs")
     async def list_jobs():
         return {"jobs": jobs.list()}
 
     @router.post("/api/jobs")
-    async def add_jobs(body: NewJobs):
+    async def add_jobs(request: Request, body: NewJobs):
         plain = dict.fromkeys(u.strip() for u in body.urls if u.strip())
         wanted = [NewJobItem(url=u, destination=body.destination) for u in plain] + body.items
         if not wanted:
             raise HTTPException(422, "No links were given.")
         if any(item.destination and item.destination not in jobs.destinations for item in wanted):
             raise HTTPException(422, "This Calavera has no music library: downloads go to your device.")
+        session = ctx.session(request)
         added, rejected = [], []
         for item in wanted:
             try:
-                added.append(jobs.enqueue(item.url, item.track_ids, item.destination))
+                added.append(jobs.enqueue(item.url, item.track_ids, item.destination, session))
             except (urls.UnsupportedUrl, JobError) as e:
                 rejected.append({"url": item.url, "error": str(e)})
         return JSONResponse({"added": added, "rejected": rejected}, status_code=201 if added else 422)
@@ -174,11 +175,14 @@ def routes(ctx: Context) -> APIRouter:
                 while (left := ends - time.monotonic()) > 0:
                     try:
                         event = await asyncio.wait_for(queue.get(), timeout=min(20, left))
-                        yield f"data: {json.dumps(event)}\n\n"
                     except asyncio.TimeoutError:
-                        yield ": keep-alive\n\n"
-                    if await request.is_disconnected() or not signed_in(request):
+                        event = None
+                    # Checked before anything is sent: a session that has
+                    # ended gets nothing more.
+                    if event is STREAM_ENDS or not ctx.signed_in(request) or await request.is_disconnected():
                         break
+                    if event is not RECHECK:
+                        yield f"data: {json.dumps(event)}\n\n" if event else ": keep-alive\n\n"
             finally:
                 jobs.unsubscribe(queue)
 

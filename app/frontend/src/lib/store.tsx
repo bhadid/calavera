@@ -203,8 +203,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       stream.onerror = () => {
         if (source !== stream) return;
         setConnected(false);
-        // An event stream cannot see why it failed; a plain request can.
-        api.health().catch(() => undefined);
+        // An event stream cannot see why it failed; a plain request can. One
+        // that needs the sign-in: a session that was ended shows at once.
+        refreshStatus();
       };
       stream.onmessage = (message) => {
         const event = JSON.parse(message.data) as ServerEvent;
@@ -222,6 +223,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } else if (event.type === "removed") {
           forget(event.id);
           setJobs((all) => all.filter((j) => j.id !== event.id));
+        } else if (event.type === "session") {
+          setJobs((all) => all.map((j) => (j.session_id === event.id ? { ...j, session_name: event.name } : j)));
         } else if (event.type === "log") {
           logListeners.current.get(event.id)?.forEach((listener) => listener(event.line, event.ts));
         }
@@ -241,7 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       close();
     };
-  }, [consider, forget, signedOut]);
+  }, [consider, forget, refreshStatus, signedOut]);
 
   // Status changes slowly, except during a sign-in.
   // An expired session changes only when the user signs in, which makes it busy.
