@@ -125,7 +125,7 @@ def test_a_configured_library_is_used(env, monkeypatch):
 
 def test_only_the_entry_point_imports_the_library():
     core = Path(main.__file__).parent
-    for path in core.glob("*.py"):
+    for path in core.rglob("*.py"):
         if path.name == "__main__.py":
             continue
         for node in ast.walk(ast.parse(path.read_text())):

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from calavera import api
 from calavera import config as config_module
 from calavera.config import Config
+from calavera.routes import jobs as job_routes
 
 import variants
 
@@ -110,7 +111,7 @@ def test_only_numeric_ids_reach_apple(tmp_path, path):
 
 
 def test_an_event_stream_ends_after_its_lifetime(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "EVENT_STREAM_SECONDS", 0.3)
+    monkeypatch.setattr(job_routes, "EVENT_STREAM_SECONDS", 0.3)
     with make(tmp_path) as http, http.stream("GET", "/api/events") as r:
         assert r.status_code == 200
         assert "retry:" in "".join(r.iter_text())  # returns: the stream ended
