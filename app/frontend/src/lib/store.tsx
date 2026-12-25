@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isRestricted } from "./access";
 import { api, whenSignedOut } from "./api";
 import type { Job, ServerEvent, Status } from "./types";
 
@@ -53,12 +54,20 @@ export function useLibraryProblem(): string | null {
 /**
  * Whether this Calavera has a music library. Without one, everything that
  * concerns the library is left out and adding downloads to the device.
- * Until the status is known: true.
+ * Until the status is known: true, but never with restricted access.
  */
 export function useHasLibrary(): boolean {
   const { status } = useStore();
+  if (isRestricted()) return false;
   return status ? status.library !== null : true;
 }
+
+/**
+ * Whether a job counts for the buttons on albums and songs. Not a download
+ * that someone with restricted access has in the queue: to full access, the
+ * album is not taken by it.
+ */
+export const countsHere = (job: Job) => job.restricted === isRestricted();
 
 // The downloads this tab started, and those it already tried to save. In
 // sessionStorage: a reload keeps them, and other tabs (or another device)

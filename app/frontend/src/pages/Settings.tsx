@@ -1,17 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useAccent } from "../lib/accent";
-import { useMovingBackdrop } from "../lib/backdrop";
 import { api, ApiError } from "../lib/api";
 import { accentTokens, type AccentChoice } from "../lib/accentColour";
 import { atTime, bytes, plural } from "../lib/format";
 import { useSettingsDraft } from "../lib/hooks/settings";
 import { DEFAULT_NAME, NAME_MAX } from "../lib/name";
 import { useHasLibrary, useStore } from "../lib/store";
-import { useTheme, type Theme } from "../lib/theme";
 import type { MediaServer, Settings, Storefront } from "../lib/types";
 import { Segmented, Switch } from "../components/Controls";
 import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
+import { About, BackdropSetting, ThemeSetting } from "../components/BrowserSettings";
 import { PasswordField } from "../components/PasswordField";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
@@ -38,11 +37,6 @@ const KEEP: { value: number; label: string }[] = [
   { value: 24, label: "1 day" },
   { value: 72, label: "3 days" },
   { value: 168, label: "1 week" },
-];
-const THEMES: { value: Theme; label: string }[] = [
-  { value: "system", label: "Automatic" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
 ];
 
 // A few accent colours to choose from, as in the Appearance settings of macOS.
@@ -87,8 +81,6 @@ function AccentSwatches({ choice, onChange }: { choice: AccentChoice; onChange: 
 // Where this copy's source code can be obtained. The licence (AGPL-3.0)
 // requires offering the source to everyone who uses the app over a network:
 // if you run a modified version for others, point this at your own source.
-const SOURCE_URL = "https://github.com/bhadid/calavera";
-
 export function SettingsPage() {
   const { status, notify } = useStore();
   const hasLibrary = useHasLibrary();
@@ -96,8 +88,6 @@ export function SettingsPage() {
   const [accent, saveAccent] = useAccent();
   const setAccent = (choice: AccentChoice) =>
     saveAccent(choice).catch((e) => notify(e instanceof ApiError ? e.message : "The accent colour could not be saved.", "error"));
-  const [theme, setTheme] = useTheme();
-  const [movingBackdrop, setMovingBackdrop] = useMovingBackdrop();
 
   return (
     <div className="page">
@@ -285,15 +275,7 @@ export function SettingsPage() {
                 </div>
               </div>
             )}
-            <div className="setting">
-              <div className="setting-text">
-                <strong>Theme</strong>
-                <span>Automatic follows the device.</span>
-              </div>
-              <div className="setting-control">
-                <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
-              </div>
-            </div>
+            <ThemeSetting />
             <div className="setting">
               <div className="setting-text">
                 <strong id="accent-label">Accent colour</strong>
@@ -303,35 +285,12 @@ export function SettingsPage() {
                 <AccentSwatches choice={accent} onChange={setAccent} />
               </div>
             </div>
-            <div className="setting">
-              <div className="setting-text">
-                <strong id="backdrop-label">Animated background</strong>
-                <span id="backdrop-help">The skulls behind the page drift while downloads run. Kept in this browser.</span>
-              </div>
-              <div className="setting-control">
-                <Switch checked={movingBackdrop} onChange={setMovingBackdrop} labelledBy="backdrop-label" describedBy="backdrop-help" />
-              </div>
-            </div>
+            <BackdropSetting />
           </div>
         </section>
       </div>
 
-      <h2 className="section-title">About</h2>
-      <div className="bento bento-fit">
-        <section className="tile" style={span(2, 4, 6)} aria-label="About">
-          <dl className="facts-list">
-            <dt>Version</dt>
-            <dd>{status?.version ?? "…"}</dd>
-            <dt>Source</dt>
-            <dd>
-              <a href={SOURCE_URL} target="_blank" rel="noreferrer">
-                {SOURCE_URL.replace("https://", "")}
-              </a>{" "}
-              · AGPL-3.0
-            </dd>
-          </dl>
-        </section>
-      </div>
+      <About />
       {dirty && (
         <div className="savebar">
           <strong>Unsaved changes</strong>

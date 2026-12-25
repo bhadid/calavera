@@ -34,7 +34,39 @@ password as well. The Queue shows from which browser a download was added;
 the name stays with the download after that browser signed out.
 
 With the password in `.env` (`APP_PASSWORD`), changing it there signs nobody
-out: use *Sign out others* after it. If the password is forgotten:
+out: use *Sign out others* after it.
+
+#### Restricted access
+
+A second password, for people in your household who should be able to
+download music without touching your library or your Apple account. It is off
+until you set it: **Account → Restricted access → Set up…**. They sign in on
+the same page, in the same field; the password decides.
+
+| With restricted access | |
+|---|---|
+| Can | search and browse; download to their device; see, cancel, retry and remove what this browser added; sign out; choose light or dark |
+| Cannot | add to the library, or see what is in it; see other downloads; change settings; reach the Apple account, the media server or the signed-in browsers |
+
+- With full access you see every download in the Queue, and which browser
+  added it. Tell the people who use it.
+- Your downloads go first: theirs run when nothing else waits.
+- One browser can have 10 downloads waiting, all of them together 20. Their
+  files may take a quarter of the staging disk; a single large album may take
+  more when it is the only one.
+- Signing such a browser out, there or from the list, cancels its waiting
+  downloads. One that runs already finishes, and its files are deleted as
+  usual. After signing in again its list starts empty.
+- Changing the password signs out everyone who used the old one, and
+  *Turn off* ends restricted access. Changing the main password leaves these
+  browsers signed in.
+- Everything is downloaded with your Apple account. Whether you may do that
+  for others depends on Apple's terms and the law where you live; see
+  [Before you use it](../README.md#before-you-use-it).
+
+#### Forgotten password
+
+If the password is forgotten:
 
 ```bash
 docker compose exec app python -m calavera reset-password

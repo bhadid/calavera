@@ -19,10 +19,16 @@ and described in the [README](README.md) and in
 
 - The web UI's login is one household password (or none, with
   `LOGIN=off` behind a login proxy). Until it is chosen, the setup page
-  needs a code from the server's log. Everyone who signs in has full
-  access; the list of signed-in browsers tells browsers apart, not people.
-  It is not meant to face the internet: keep Calavera on your own network,
-  or behind a reverse proxy with HTTPS.
+  needs a code from the server's log. Everyone who signs in with it has
+  full access; the list of signed-in browsers tells browsers apart, not
+  people.
+- The optional second password gives restricted access: search, and downloads
+  to the device. Whoever has it can use your Apple account's downloads within
+  the limits below, and learns that Calavera runs here, its version, its name
+  and whether downloads work. All who use it share that password; it is meant
+  for a household, not for strangers.
+- Neither password is meant to face the internet: keep Calavera on your own
+  network, or behind a reverse proxy with HTTPS.
 - The web UI is served over plain HTTP, so on a network you do not trust
   the password and the session cookie can be read in transit.
 - The wrapper container runs with relaxed seccomp, AppArmor and `/proc`
@@ -46,6 +52,10 @@ Worth reporting, for example:
   `/api/health`) answering without a session, a way to choose the first
   password without the setup code, or the password or a session token
   readable from the database;
+- with restricted access: reaching the Apple sign-in, the settings, the media
+  server, the library or what is in it, the list of sessions, or a job that
+  another session added; getting a file into the library; getting past the
+  limits on waiting downloads; or a restricted session with full access;
 - the Apple ID password or the session ending up in a log, a file or an API
   response;
 - reaching the wrapper's ports from anywhere but the app container with

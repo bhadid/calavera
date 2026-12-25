@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     options     TEXT NOT NULL DEFAULT '{}',
     session_id  TEXT NOT NULL DEFAULT '',
     session_name TEXT NOT NULL DEFAULT '',
+    restricted  INTEGER NOT NULL DEFAULT 0,
     created_at  REAL NOT NULL,
     started_at  REAL,
     finished_at REAL,
@@ -72,6 +73,8 @@ _ADDED_COLUMNS = {
     # which stays with the job after the session ended. Empty: not known.
     "session_id": "TEXT NOT NULL DEFAULT ''",
     "session_name": "TEXT NOT NULL DEFAULT ''",
+    # Added with restricted access: never goes to the library.
+    "restricted": "INTEGER NOT NULL DEFAULT 0",
 }
 
 
@@ -106,6 +109,7 @@ class Database:
         job = dict(row)
         for col in _JSON_COLUMNS:
             job[col] = json.loads(job[col])
+        job["restricted"] = bool(job["restricted"])
         return job
 
     def insert_job(self, job: dict[str, Any]) -> None:
@@ -138,6 +142,20 @@ class Database:
         with self._lock:
             rows = self._conn.execute(sql + " ORDER BY created_at DESC", args).fetchall()
         return [self._job(r) for r in rows]
+
+    def job_session(self, job_id: str) -> str:
+        """The id of the session that added a job; empty if not known."""
+        with self._lock:
+            row = self._conn.execute("SELECT session_id FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        return row[0] if row else ""
+
+    def orphaned_jobs(self) -> list[str]:
+        """Waiting jobs added with restricted access by a session that ended."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id FROM jobs WHERE status = 'queued' AND restricted AND session_id NOT IN (SELECT id FROM sessions)"
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def delete_job(self, job_id: str) -> None:
         with self._lock:
@@ -172,9 +190,11 @@ class Database:
                 "INSERT INTO sessions (id, token_hash, access, name, created_at, seen_at) "
                 "VALUES (:id, :token_hash, :access, :name, :created_at, :seen_at)", session)
 
-    def get_session(self, token_hash: str) -> dict[str, Any] | None:
+    def get_session(self, *token_hashes: str) -> dict[str, Any] | None:
+        """The session with one of these hashes (see auth.token_keys)."""
+        marks = ", ".join("?" * len(token_hashes))
         with self._lock:
-            row = self._conn.execute("SELECT * FROM sessions WHERE token_hash = ?", (token_hash,)).fetchone()
+            row = self._conn.execute(f"SELECT * FROM sessions WHERE token_hash IN ({marks})", token_hashes).fetchone()
         return dict(row) if row else None
 
     def list_sessions(self) -> list[dict[str, Any]]:
@@ -198,19 +218,22 @@ class Database:
         with self._lock:
             return self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,)).rowcount > 0
 
-    def delete_sessions(self, keep: str = "") -> int:
-        """End every session but `keep`; returns how many."""
+    def delete_sessions(self, keep: str = "", access: str | None = None) -> int:
+        """End every session but `keep`, or only those with `access`;
+        returns how many."""
         with self._lock:
-            return self._conn.execute("DELETE FROM sessions WHERE id != ?", (keep,)).rowcount
+            return self._conn.execute(
+                "DELETE FROM sessions WHERE id != ? AND access = COALESCE(?, access)", (keep, access)).rowcount
 
     def prune_sessions(self, seen_before: float, limit: int) -> None:
-        """Drop sessions not used since `seen_before`, and all but the
-        `limit` last used ones."""
+        """Drop sessions not used since `seen_before`, and of each kind of
+        access all but the `limit` last used ones."""
         with self._lock:
             self._conn.execute("DELETE FROM sessions WHERE seen_at < ?", (seen_before,))
             self._conn.execute(
-                "DELETE FROM sessions WHERE id NOT IN "
-                "(SELECT id FROM sessions ORDER BY seen_at DESC, created_at DESC LIMIT ?)", (limit,))
+                "DELETE FROM sessions WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER "
+                "(PARTITION BY access ORDER BY seen_at DESC, created_at DESC) AS place FROM sessions) WHERE place > ?)",
+                (limit,))
 
     # -- key/value ---------------------------------------------------------------
     def get_kv(self, key: str) -> Any | None:

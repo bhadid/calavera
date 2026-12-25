@@ -27,7 +27,7 @@ export function useJobActions(job: Job) {
   // "Keep downloaded tracks": a download that failed part-way still has
   // finished tracks in staging. "Add missing tracks": the album folder
   // exists; add only what it lacks. Both never replace a file.
-  const canKeep = job.status === "failed" && job.staged_tracks > 0;
+  const canKeep = job.status === "failed" && job.staged_tracks > 0 && !job.restricted;
   const canAddMissing = job.status === "skipped" && job.kind === "album" && !job.options.merge;
   const selection = job.options.track_ids?.length ?? 0;
 

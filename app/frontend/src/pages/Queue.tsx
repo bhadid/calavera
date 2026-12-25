@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { bytes, dayAndTime, plural, timeLeft } from "../lib/format";
+import { isRestricted } from "../lib/access";
 import { useJobActions } from "../lib/hooks/jobActions";
 import { useHasLibrary, useLibraryProblem, useStore } from "../lib/store";
 import { api } from "../lib/api";
@@ -43,7 +44,8 @@ const readyToFetch = (job: Job) => job.status === "ready" && job.has_files;
  *  yet known to be this one: until the status is loaded). */
 function useOtherDevice(job: Job): string {
   const { status } = useStore();
-  return job.session_id === status?.session?.id ? "" : job.session_name;
+  // With restricted access, every job in the list is this browser's.
+  return isRestricted() || job.session_id === status?.session?.id ? "" : job.session_name;
 }
 
 /** When jobs' files are deleted: the settings (defaults until they are known). */
@@ -59,23 +61,14 @@ interface Keep {
 const FETCHED_GRACE = 600;
 
 function useKeep(): Keep {
-  const [keep, setKeep] = useState({ hours: 24, afterDownload: true, days: 7 });
+  const { status } = useStore();
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now() / 1000), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    let alive = true;
-    api
-      .settings()
-      .then((r) => alive && setKeep({ hours: r.settings.keep_ready_hours, afterDownload: r.settings.delete_after_download, days: r.settings.keep_files_days ?? 7 }))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return { ...keep, now };
+  const keep = status?.keep;
+  return { hours: keep?.hours ?? 24, afterDownload: keep?.after_download ?? true, days: keep?.days ?? 7, now };
 }
 
 /** "Deleted in 23 h 59 min", or once downloaded "Downloaded · deleted in 9 min". */
@@ -110,8 +103,14 @@ export function QueuePage() {
   const { jobs, jobsLoaded, status } = useStore();
   const confirm = useConfirm();
   const active = jobs.filter((j) => j.status === "queued" || j.status === "running");
-  // Running first, then queued in the order they will run (oldest first).
-  active.sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || a.created_at - b.created_at);
+  // Running first, then queued in the order they will run: oldest first,
+  // those with restricted access after all others.
+  active.sort(
+    (a, b) =>
+      Number(b.status === "running") - Number(a.status === "running") ||
+      Number(a.restricted) - Number(b.restricted) ||
+      a.created_at - b.created_at,
+  );
   const [now, ...next] = active;
   // Newest first by when they finished: a job retried today belongs to
   // today, however long ago it was added.
@@ -159,7 +158,11 @@ export function QueuePage() {
         <div className="notices">
           {wrapper && !wrapper.ready && wrapper.phase !== "starting" && (
             <Notice tone="warn" role="alert">
-              {wrapper.phase === "needs_fix" ? (
+              {isRestricted() ? (
+                <>
+                  <strong>Downloads do not work right now.</strong> Ask whoever runs this Calavera.
+                </>
+              ) : wrapper.phase === "needs_fix" ? (
                 <>
                   <strong>The wrapper cannot start.</strong> Downloads will fail until it is fixed. <Link to="/account">Account</Link>
                 </>
@@ -325,7 +328,7 @@ function NowTile({ job }: { job: Job }) {
     <section className={`tile${className}`} style={{ ...span(2, 4, 6), ...style }} aria-labelledby="now-heading">
       <div className="tile-head" id="now-heading">
         <Icon name="download" size={16} />
-        {!running ? "Starting" : !forDevice(job) ? "Now downloading" : `Now downloading for ${otherDevice || "this device"}`}
+        {!running ? (isRestricted() ? "Waiting for its turn" : "Starting") : !forDevice(job) ? "Now downloading" : `Now downloading for ${otherDevice || "this device"}`}
       </div>
       <div className="now">
         <Link to={jobPage(job)} tabIndex={-1} aria-hidden="true">
@@ -374,7 +377,8 @@ function UpNextItem({ job, first }: { job: Job; first: boolean }) {
       <Link className="text" to={jobPage(job)}>
         <strong>{jobTitle(job)}</strong>
         <span>
-          {first ? "Next · " : ""}
+          {/* Others may be ahead that restricted access does not see. */}
+          {first && !isRestricted() ? "Next · " : ""}
           {job.artist || job.url}
           {otherDevice && ` · from ${otherDevice}`}
         </span>
@@ -438,7 +442,9 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
               {fetchable ? `${keptUntil(job, policy)}.` : job.fetched_at ? "Downloaded to a device." : "Expired before it was downloaded."}
             </p>
           )}
-          {job.session_name && <p className="muted">Added from {job.session_name}.</p>}
+          {job.session_name && !isRestricted() && (
+            <p className="muted">Added from {job.session_name}{job.restricted && " (restricted access)"}.</p>
+          )}
           {/* Each result: its folder on one line, the format below it. */}
           {job.result.map((r, i) => {
             const format = [
@@ -489,7 +495,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
                 {files ? "Hide single files" : "Show single files"}
               </button>
             )}
-            {fetchable && hasLibrary && (
+            {fetchable && hasLibrary && !job.restricted && (
               <button className="btn btn-gray btn-small" disabled={busy || Boolean(libraryProblem)} onClick={keep} title={libraryProblem ?? "Add these songs to the library. Existing files are never replaced."}>
                 <Icon name="plus" size={16} weight={2.2} />
                 Add to library

@@ -29,6 +29,12 @@ Job options (stored with the job)
 Each job also keeps which session added it (`session_id`, `session_name`;
 empty with LOGIN=off, and for jobs from before 0.19.0).
 
+A job added with restricted access (`restricted`, see access.py) goes to the
+device whatever happens: that is checked when it is added and again before
+it runs. It waits until every other job had its turn, keeps no files when it
+fails, and is canceled if it still waits when its session ends. How many
+there may be, and how much of staging they take, is limited (RESTRICTED_*).
+
 What a job downloads is decided in `_plan`: songs Apple does not offer are
 left out up front (that is expected, not a failure), and so are tracks the
 library already has when merging.
@@ -53,6 +59,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import amdl, audio, space, urls
+from .access import FULL
 from .catalog import Catalog, CatalogError
 from .config import Config
 from .db import Database
@@ -69,6 +76,13 @@ FETCHED_GRACE = 600
 # the session again, or end, so that the browser opens a new one.
 RECHECK = {"type": "recheck"}
 STREAM_ENDS = {"type": "ends"}
+# Jobs added with restricted access that may wait or run: of one session, and
+# of all of them together.
+RESTRICTED_JOBS = 10
+RESTRICTED_JOBS_ALL = 20
+# The part of the staging disk their files may take together. One download on
+# its own may take more, or a small disk could not hold a single album.
+RESTRICTED_SHARE = 4  # a quarter
 _JOB_ID = re.compile(r"^[0-9a-f]{12}$")  # see enqueue
 
 
@@ -110,9 +124,13 @@ def expired(jobs: list[dict[str, Any]], now: float, hours: int, after_download: 
     return due
 
 
-def failure_reason(failures: list[str]) -> str:
+ASK = "Ask whoever runs this Calavera."
+
+
+def failure_reason(failures: list[str], restricted: bool = False) -> str:
     """What to tell the user about amdl's "Failed to …" lines: the first one,
-    and what it means when the wrapper could not get a decryption key."""
+    and what it means when the wrapper could not get a decryption key.
+    `restricted`: for someone who cannot sign in to Apple Music again."""
     if not failures:
         return ""
     reason = failures[0].rstrip(".")
@@ -123,8 +141,8 @@ def failure_reason(failures: list[str]) -> str:
         reason += " The staging folder is full: free up space, then keep the finished tracks or retry."
     elif "/key" in failures[0]:
         reason += (
-            " Apple refused the decryption key, which usually means the Apple Music session has expired:"
-            " sign in again on Account, then retry."
+            " Apple refused the decryption key, which usually means the Apple Music session has expired"
+            + (f". {ASK}" if restricted else ": sign in again on Account, then retry.")
         )
     return reason
 
@@ -156,7 +174,9 @@ class JobManager:
         self._catalog = catalog
         self._wrapper = wrapper
         self._get_settings = get_settings
-        self._subscribers: set[asyncio.Queue] = set()
+        # Each open event stream, with the session whose jobs it is limited
+        # to, or None for all.
+        self._subscribers: dict[asyncio.Queue, str | None] = {}
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._sweeper: asyncio.Task | None = None
@@ -174,7 +194,7 @@ class JobManager:
                 job["id"], status="interrupted", stage="", finished_at=time.time(),
                 error="Calavera was restarted while this job was running. Retry to run it again.",
             )
-            if not self.keeps_files:
+            if not self._keeps_files(job):
                 shutil.rmtree(self.staging_dir(job["id"]), ignore_errors=True)
         self._task = asyncio.create_task(self._worker(), name="job-worker")
         self._sweeper = asyncio.create_task(self._sweep_forever(), name="job-sweeper")
@@ -243,33 +263,52 @@ class JobManager:
             await asyncio.sleep(SWEEP_SECONDS)
 
     # -- events ----------------------------------------------------------------
-    def subscribe(self) -> asyncio.Queue:
+    def subscribe(self, only: str | None = None) -> asyncio.Queue:
+        """A queue of events. `only`: a session's id, for its jobs alone."""
         queue: asyncio.Queue = asyncio.Queue(maxsize=500)
-        self._subscribers.add(queue)
+        self._subscribers[queue] = only
         return queue
 
     def unsubscribe(self, queue: asyncio.Queue) -> None:
-        self._subscribers.discard(queue)
+        self._subscribers.pop(queue, None)
 
-    def _publish(self, event: dict[str, Any]) -> None:
-        for queue in list(self._subscribers):
+    def _publish(self, event: dict[str, Any], owner: str | None = None, job_id: str = "") -> None:
+        """Send an event to every stream that may have it. `owner`: the
+        session it concerns, or `job_id` to look that up; with neither, it
+        goes to unlimited streams only (except notes to the stream)."""
+        for queue, only in list(self._subscribers.items()):
+            if only is not None and event is not RECHECK:
+                if owner is None and job_id:
+                    owner = self._db.job_session(job_id)
+                if owner != only:
+                    continue
             try:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
                 # A client that stopped reading: its stream ends, and the
                 # browser reconnects and reloads the job list.
-                self._subscribers.discard(queue)
+                self._subscribers.pop(queue, None)
                 while not queue.empty():
                     queue.get_nowait()
                 queue.put_nowait(STREAM_ENDS)
 
-    def recheck_streams(self) -> None:
-        """Have every event stream check its session now: one was ended."""
+    def sessions_ended(self) -> None:
+        """After sessions were ended: every event stream checks its own now,
+        and what ended restricted sessions still had waiting is canceled."""
         self._publish(RECHECK)
+        self.cancel_orphans()
+
+    def cancel_orphans(self) -> None:
+        """Cancel waiting jobs whose restricted session ended. One that runs
+        already finishes, and its files expire as usual. Called from the
+        event loop only, so no job starts running meanwhile."""
+        for job_id in self._db.orphaned_jobs():
+            self._log(job_id, "Canceled: the browser that added this was signed out.")
+            self._update(job_id, status="canceled", finished_at=time.time())
 
     def session_renamed(self, session_id: str, name: str) -> None:
         """The jobs a session added carry its new name (see db.rename_session)."""
-        self._publish({"type": "session", "id": session_id, "name": name})
+        self._publish({"type": "session", "id": session_id, "name": name}, owner=session_id)
 
     def _update(self, job_id: str, *, throttle: bool = False, **fields: Any) -> None:
         self._db.update_job(job_id, **fields)
@@ -279,11 +318,11 @@ class JobManager:
         self._last_publish = now
         job = self.get(job_id)
         if job:
-            self._publish({"type": "job", "job": job})
+            self._publish({"type": "job", "job": job}, owner=job["session_id"])
 
     def _log(self, job_id: str, line: str) -> None:
         self._db.append_log(job_id, line)
-        self._publish({"type": "log", "id": job_id, "line": line, "ts": time.time()})
+        self._publish({"type": "log", "id": job_id, "line": line, "ts": time.time()}, job_id=job_id)
 
     # -- queries -----------------------------------------------------------------
     def staging_dir(self, job_id: str) -> Path:
@@ -310,8 +349,9 @@ class JobManager:
             return []
         return [StagedAlbum(*found) for found in self._collect(music, required=False)]
 
-    def list(self) -> list[dict[str, Any]]:
-        return [self._view(j) for j in self._db.list_jobs()]
+    def list(self, only: str | None = None) -> list[dict[str, Any]]:
+        """Every job, or only those of the session `only`."""
+        return [self._view(j) for j in self._db.list_jobs() if only is None or j["session_id"] == only]
 
     def get(self, job_id: str) -> dict[str, Any] | None:
         job = self._db.get_job(job_id)
@@ -328,10 +368,14 @@ class JobManager:
         """Add a job. `track_ids` limits an album job to those songs;
         `destination` "device" keeps the files for the browser, "library"
         (with LibraryJobs) imports them; None: the first of `destinations`.
-        `session`: the one that asks (Auth.session), None if unknown.
+        `session`: the one that asks (Auth.session), None if unknown (then
+        there is no login, and access is full).
         Raises urls.UnsupportedUrl or JobError (duplicate, or a destination
         this edition does not have)."""
-        destination = destination or self.destinations[0]
+        restricted = session is not None and session["access"] != FULL
+        destination = destination or ("device" if restricted else self.destinations[0])
+        if restricted and destination != "device":
+            raise JobError("With restricted access, downloads go to your device.")
         if destination not in self.destinations:
             raise JobError(f"Unknown destination {destination!r}.")
         parsed = urls.parse(raw_url)
@@ -342,7 +386,13 @@ class JobManager:
         # the album folder is already there.
         options["merge"] = parsed.kind == "song" or "track_ids" in options
         options["destination"] = destination
+        if restricted:
+            self._check_restricted_limits(session["id"])
         for job in self._db.list_jobs(ACTIVE):
+            # A restricted session learns nothing of other jobs, and its own
+            # are in nobody's way.
+            if job["session_id"] != session["id"] if restricted else job["restricted"]:
+                continue
             same_target = (job["kind"], job["apple_id"]) == (parsed.kind, parsed.apple_id)
             if (
                 same_target and job["options"].get("track_ids") == options.get("track_ids")
@@ -359,15 +409,23 @@ class JobManager:
             "options": options,
             "session_id": session["id"] if session else "",
             "session_name": session["name"] if session else "",
+            "restricted": restricted,
             "created_at": time.time(),
         }
         self._db.insert_job(job)
         stored = self.get(job["id"])
         assert stored is not None
-        self._publish({"type": "job", "job": stored})
+        self._publish({"type": "job", "job": stored}, owner=stored["session_id"])
         asyncio.create_task(self._describe(stored), name=f"describe-{job['id']}")
         self._wake.set()
         return stored
+
+    def _check_restricted_limits(self, session_id: str) -> None:
+        waiting = [j["session_id"] for j in self._db.list_jobs(ACTIVE) if j["restricted"]]
+        if waiting.count(session_id) >= RESTRICTED_JOBS:
+            raise JobError(f"You have {RESTRICTED_JOBS} downloads in the queue already. Add more when some are done.")
+        if len(waiting) >= RESTRICTED_JOBS_ALL:
+            raise JobError("The queue is full for now. Try again when some downloads are done.")
 
     async def _describe(self, job: dict[str, Any]) -> None:
         """Fill in title, artist and artwork from the catalogue (best effort)."""
@@ -405,11 +463,15 @@ class JobManager:
         self._sent.pop(job_id, None)
         self._wake.set()
 
-    def retry(self, job_id: str) -> None:
-        """Run a finished job again from the start."""
+    def retry(self, job_id: str, session: dict[str, Any] | None = None) -> None:
+        """Run a finished job again from the start. `session`: the one that asks."""
         job = self._db.get_job(job_id)
         if not job or job["status"] in ACTIVE:
             raise JobError("Only a finished job can be retried.")
+        if session is not None and session["access"] != FULL:
+            self._check_restricted_limits(session["id"])
+        elif job["restricted"] and not any(s["id"] == job["session_id"] for s in self._db.list_sessions()):
+            raise JobError("The browser that added this was signed out. Open the album to download it here.")
         self.discard_files(job_id)
         self._requeue(job_id, {**job["options"], "resume": False}, "Retried")
 
@@ -421,7 +483,7 @@ class JobManager:
             raise JobError("Cancel the job before removing it.")
         self.discard_files(job_id)
         self._db.delete_job(job_id)
-        self._publish({"type": "removed", "id": job_id})
+        self._publish({"type": "removed", "id": job_id}, owner=job["session_id"])
 
     def discard_files(self, job_id: str) -> None:
         """Delete a job's staging folder. Never touches the library."""
@@ -434,12 +496,17 @@ class JobManager:
     # -- worker ------------------------------------------------------------------
     async def _worker(self) -> None:
         while True:
+            # Also here: sessions can end without this app being told
+            # (reset-password).
+            self.cancel_orphans()
             queued = self._db.list_jobs(["queued"])
             if not queued:
                 self._wake.clear()
                 await self._wake.wait()
                 continue
-            job = queued[-1]  # list is newest first; run the oldest
+            # The oldest one (the list is newest first), those with restricted
+            # access after all others.
+            job = next((j for j in reversed(queued) if not j["restricted"]), queued[-1])
             self._current, self._cancel_requested = job["id"], False
             try:
                 await self._run(job)
@@ -460,8 +527,13 @@ class JobManager:
             finally:
                 self._current, self._runner = None, None
 
+    def _keeps_files(self, job: dict[str, Any] | None) -> bool:
+        """Whether a job that did not finish keeps its files: to import them
+        after all, which one with restricted access never can."""
+        return self.keeps_files and not (job and job["restricted"])
+
     def _fail(self, job_id: str, error: str) -> None:
-        if not self.keeps_files:
+        if not self._keeps_files(self._db.get_job(job_id)):
             shutil.rmtree(self.staging_dir(job_id), ignore_errors=True)
         self._finish(job_id, "failed", error=error)
 
@@ -477,6 +549,8 @@ class JobManager:
         job_id = job["id"]
         options = job["options"]
         settings = self._get_settings()
+        if job["restricted"] and not for_device(job):
+            raise JobError("With restricted access, downloads go to your device.")
         self._update(job_id, status="running", stage="preparing", started_at=time.time(), progress=0, error="", detail="")
         job_dir = self.staging_dir(job_id)
         music_dir = job_dir / "music"
@@ -558,7 +632,10 @@ class JobManager:
     async def _preflight(self, job: dict[str, Any]) -> None:
         """Fail before downloading anything if the job cannot succeed."""
         if not await self._wrapper.regions():
-            raise JobError("Not signed in to Apple Music, or the wrapper is not running. Open Account to sign in.")
+            raise JobError(
+                f"Downloads do not work right now. {ASK}" if job["restricted"]
+                else "Not signed in to Apple Music, or the wrapper is not running. Open Account to sign in."
+            )
         await self._check_destination(job)
         self._config.staging_dir.mkdir(parents=True, exist_ok=True)
 
@@ -595,7 +672,11 @@ class JobManager:
         shared = self._shares_disk(job)
         needed = estimate.staging + (estimate.library if shared else 0)
         free = shutil.disk_usage(staging).free
-        self._log(job["id"], f"About {space.fmt_bytes(needed)} needed in staging, {space.fmt_bytes(free)} free.")
+        self._log(job["id"], f"About {space.fmt_bytes(needed)} needed in staging" + ("." if job["restricted"] else f", {space.fmt_bytes(free)} free."))
+        if job["restricted"]:
+            await asyncio.to_thread(self._check_restricted_share, job["id"], needed)
+            if free < needed:
+                raise JobError(f"Not enough space on the server: {what} needs about {space.fmt_bytes(needed)}. {ASK}")
         if free < needed:
             where = f"on the disk that holds staging and {shared}" if shared else "in the staging folder"
             message = f"Not enough space {where}: {what} needs about {space.fmt_bytes(needed)}, {space.fmt_bytes(free)} is free."
@@ -608,6 +689,19 @@ class JobManager:
             raise JobError(message)
         if not shared:
             self._check_room(job, estimate.library, what)
+
+    def _check_restricted_share(self, job_id: str, needed: int) -> None:
+        """Refuse a download with restricted access while the files of others
+        like it leave too little of their share of staging."""
+        held = sum(
+            space.folder_size(self.staging_dir(j["id"]))
+            for j in self._db.list_jobs() if j["restricted"] and j["id"] != job_id
+        )
+        if held and held + needed > shutil.disk_usage(self._config.staging_dir).total // RESTRICTED_SHARE:
+            raise JobError(
+                "Earlier downloads still take up the space there is for this. Save or discard yours in the Queue, "
+                "or try again later: they are removed automatically."
+            )
 
     def _held_by_others(self, job_id: str) -> tuple[int, int]:
         """Bytes and number of other jobs that keep files in staging, `ready` ones included."""
@@ -694,7 +788,7 @@ class JobManager:
         result = await self._runner.run(links, job_dir, config, lambda line: self._log(job_id, line), on_progress)
         self._check_cancel()
         summary = result.progress.summary
-        reason = failure_reason(result.progress.failures)
+        reason = failure_reason(result.progress.failures, job["restricted"])
         if summary is None:
             raise JobError(
                 f"The downloader stopped without a result (exit code {result.exit_code}). {reason or 'See the log.'}"
@@ -749,6 +843,8 @@ class JobManager:
                 await asyncio.to_thread(audio.convert_to_flac, self._config.ffmpeg_bin, track)
             except (audio.AudioError, OSError) as e:
                 if space.out_of_space(str(e)):
+                    if self._db.get_job(job_id)["restricted"]:
+                        raise JobError(f"The server ran out of space. {ASK}") from e
                     raise JobError(
                         "The staging folder is full. The tracks that finished downloading are kept: "
                         "free up space, then keep them or retry."

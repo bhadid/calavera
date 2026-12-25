@@ -1,3 +1,5 @@
+import type { Access } from "./access";
+
 export type JobStatus = "queued" | "running" | "done" | "ready" | "skipped" | "failed" | "canceled" | "interrupted";
 
 /** Where a job puts what it downloads: the library, or staging for the browser to fetch. */
@@ -61,6 +63,8 @@ export interface Job {
    *  out; empty when not known. */
   session_id: string;
   session_name: string;
+  /** Added with restricted access: never goes to the library. */
+  restricted: boolean;
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
@@ -113,7 +117,6 @@ export interface WrapperStatus {
   /** Whether Apple still accepts the session. When it does not, wrapper-lite
    * keeps running and listing storefronts, but downloads fail. */
   auth: { ok: boolean; problem: string | null; since: number | null };
-  log_tail: string[];
 }
 
 export interface Status {
@@ -121,7 +124,9 @@ export interface Status {
   /** The queue and the settings live in memory: gone after a restart. */
   in_memory: boolean;
   /** This browser's sign-in; null with LOGIN=off. */
-  session: { id: string; name: string } | null;
+  session: { id: string; name: string; access: Access } | null;
+  /** When downloads are deleted from the server: see Settings. `days` with a library only. */
+  keep: { hours: number; after_download: boolean; days: number | null };
   wrapper: WrapperStatus;
   /** null without a music library. leftovers: imports interrupted by a crash,
    * left in the library's .calavera-incoming folder. */
@@ -136,6 +141,7 @@ export interface SessionInfo {
   id: string;
   /** "Safari on iPhone", until it is renamed. */
   name: string;
+  access: Access;
   created_at: number;
   seen_at: number;
   /** This browser. */

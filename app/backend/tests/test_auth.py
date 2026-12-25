@@ -39,7 +39,7 @@ def test_without_a_session_only_the_login_answers(tmp_path):
         assert http.get(path).status_code == 401, path
     assert http.post("/api/jobs", json={"urls": []}).status_code == 401
     assert http.get("/api/health").status_code == 200
-    assert http.get("/api/auth").json() == {"enabled": True, "configured": False, "from_env": False, "signed_in": False, "name": "", "accent": None}
+    assert http.get("/api/auth").json() == {"enabled": True, "configured": False, "from_env": False, "signed_in": False, "access": None, "name": "", "accent": None}
 
 
 def test_first_password_needs_the_setup_code_from_the_log(tmp_path, capsys):

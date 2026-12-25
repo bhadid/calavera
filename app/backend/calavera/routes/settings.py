@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import __version__
+from ..access import FULL, PUBLIC, RESTRICTED, access
 from ..context import Context
 
 SETTINGS_KEY = "settings"
@@ -29,10 +30,12 @@ def routes(ctx: Context) -> APIRouter:
 
     # -- status ------------------------------------------------------------------
     @router.get("/api/health")
+    @access(PUBLIC)
     async def health():
         return {"status": "ok", "version": __version__}
 
     @router.get("/api/status")
+    @access(RESTRICTED)
     async def status(request: Request):
         try:
             du = shutil.disk_usage(config.staging_dir)
@@ -40,13 +43,35 @@ def routes(ctx: Context) -> APIRouter:
         except OSError:
             staging = {"free_bytes": None, "total_bytes": None}
         session = ctx.session(request)
+        settings = get_settings()
+        # When downloads are deleted, for the Queue's countdowns.
+        keep = {"hours": settings.keep_ready_hours, "after_download": settings.delete_after_download,
+                "days": getattr(settings, "keep_files_days", None)}
+        described = {"id": session["id"], "name": session["name"], "access": session["access"]} if session else None
+        wrapper_state = await wrapper.status()
+        # The log has a route of its own.
+        del wrapper_state["log_tail"]
+        if ctx.is_restricted(request):
+            # Only what search and downloads need: whether they work, not why
+            # not, and nothing about the account, the library or the disks.
+            return {
+                "version": __version__, "in_memory": config.data_dir is None, "session": described, "keep": keep,
+                "wrapper": {
+                    "reachable": wrapper_state["reachable"], "phase": wrapper_state["phase"], "ready": wrapper_state["ready"],
+                    "session": wrapper_state["session"], "regions": [], "problem": None,
+                    "login": {"state": "idle", "message": "", "twofa_deadline": None},
+                    "auth": {"ok": bool(wrapper_state["auth"].get("ok", True)), "problem": None, "since": None},
+                },
+                "library": None, "staging": {"free_bytes": None, "total_bytes": None}, "storefront": await storefront(),
+            }
         extra = await asyncio.to_thread(library.status) if library else {"library": None, "staging": {}}
         return {
             "version": __version__,
             "in_memory": config.data_dir is None,
             # This browser's sign-in; null with LOGIN=off.
-            "session": {"id": session["id"], "name": session["name"]} if session else None,
-            "wrapper": await wrapper.status(),
+            "session": described,
+            "keep": keep,
+            "wrapper": wrapper_state,
             "library": extra["library"],
             "staging": {**staging, **extra["staging"]},
             "storefront": await storefront(),
@@ -54,10 +79,12 @@ def routes(ctx: Context) -> APIRouter:
 
     # -- settings ----------------------------------------------------------------
     @router.get("/api/settings")
+    @access(FULL)
     async def read_settings():
         return {"settings": get_settings().model_dump(), "defaults": settings_model().model_dump()}
 
     @router.put("/api/settings")
+    @access(FULL)
     async def write_settings(request: Request):
         try:
             body = await request.json()
@@ -71,7 +98,14 @@ def routes(ctx: Context) -> APIRouter:
         return {"settings": updated.model_dump()}
 
     # -- Apple account -----------------------------------------------------------
+    @router.get("/api/account/log")
+    @access(FULL)
+    async def account_log():
+        """The wrapper's last log lines, without secrets (see the supervisor)."""
+        return {"lines": (await wrapper.status())["log_tail"]}
+
     @router.post("/api/account/login")
+    @access(FULL)
     async def account_login(body: Login):
         # The password is forwarded to the wrapper container and not kept here.
         status_code, payload = await wrapper.login(body.email, body.password)
@@ -80,6 +114,7 @@ def routes(ctx: Context) -> APIRouter:
         return {"ok": True}
 
     @router.post("/api/account/code")
+    @access(FULL)
     async def account_code(body: Code):
         status_code, payload = await wrapper.submit_code(body.code)
         if status_code >= 400:

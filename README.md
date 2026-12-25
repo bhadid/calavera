@@ -22,6 +22,9 @@ as FLAC: into your own music library, or straight to your phone or laptop.
 - **Lyrics, cover art and tags** embedded, with standard tag names.
 - **New albums show up in Navidrome at once**, with optional scans through
   the Subsonic API.
+- **Restricted access for the household:** an optional second password that
+  allows search and downloads to the device, and keeps your library, settings
+  and Apple account out of reach.
 - **A queue that survives restarts**, with live progress and a log per job.
 - Light and dark appearances, a phone layout, and each album in its cover's
   colours.
@@ -32,6 +35,9 @@ as FLAC: into your own music library, or straight to your phone or laptop.
   downloads only what that subscription lets you play.
 - Calavera is not affiliated with or endorsed by Apple. Apple Music is a
   trademark of Apple Inc.
+- Restricted access is for people in your own household. Everything it
+  downloads runs through your Apple account, and passing music on to others
+  is a different matter from using it yourself, legally too.
 - Whether using this is permitted for you depends on Apple's terms and the
   law where you live. That is yours to check, and the use is at your own
   risk.
@@ -48,7 +54,7 @@ You need Linux on x86-64 (not ARM; see the
 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.19.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.20.0 https://github.com/bhadid/calavera.git
 cd calavera
 docker compose up -d --build
 docker compose logs app | grep "setup code"
@@ -86,7 +92,8 @@ code, then go to **Account** in the menu and sign in to Apple Music.
 - An album counts as already there when its folder name matches, a track
   when its file name matches. Albums and tracks you named differently are
   not recognised ([library rules](docs/USAGE.md#library-rules)).
-- No HTTPS of its own: one household password over plain HTTP.
+- No HTTPS of its own, and no user accounts: one household password, and an
+  optional one for restricted access, over plain HTTP.
 - Search uses an anonymous token taken from Apple's web player, the same way
   amdl does. If Apple changes the web player, search stops working until
   Calavera is updated; downloads by link keep working.

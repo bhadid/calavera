@@ -215,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.19.0 https://github.com/bhadid/calavera.git
+git clone --branch v0.20.0 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -231,6 +231,7 @@ uncomment what you need:
 | `WEB_PORT` | Port of the UI. Default `8080`. |
 | `ALLOWED_HOSTS` | Host names the UI is opened by, comma-separated: a local DNS name, or the reverse proxy's host name. Requests for any other name are refused (protection against DNS rebinding). IP addresses and `localhost` are always accepted. |
 | `APP_PASSWORD` | The login password, instead of choosing it in the UI. Needed with [Keeping nothing](#keeping-nothing), which forgets a chosen one at every restart. |
+| `RESTRICTED_PASSWORD` | Optional: the password for [restricted access](USAGE.md#restricted-access), instead of setting it under *Account*. Must differ from the main one. Changing or removing it signs out whoever used it. |
 | `LOGIN` | `off`: no login of Calavera's own, for an install behind a [login proxy](#a-login-in-front). |
 | `LIBRARY_PATH` | Optional: the music library on the host. Must exist, must not be empty, and be writable by `PUID:PGID`. Empty: downloads go to your device. |
 | `COMPOSE_FILE` | Which Compose files to use. `compose.yaml:compose.library.yaml` with a library; see [The music library](#the-music-library) and [Keeping nothing](#keeping-nothing). |
@@ -248,7 +249,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.19.0:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.20.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options
@@ -262,6 +263,7 @@ becomes:
 |---|---|
 | `BIND_ADDRESS`, `WEB_PORT` | app: published as `BIND_ADDRESS:WEB_PORT:8080`; `BIND_ADDRESS` is also added to `CALAVERA_ALLOWED_HOSTS` |
 | `ALLOWED_HOSTS` | app: `CALAVERA_ALLOWED_HOSTS` (comma-separated) |
+| `RESTRICTED_PASSWORD` | app: `CALAVERA_RESTRICTED_PASSWORD` |
 | `LOGIN` | app: `CALAVERA_LOGIN` (`on` or `off`) |
 | `APP_PASSWORD` | app: `CALAVERA_PASSWORD` |
 | `LIBRARY_PATH` | app: mounted at `/library` (`compose.library.yaml`), and `CALAVERA_LIBRARY_DIR=/library`. Both or neither: the variable without the mount stops the app. |
@@ -354,6 +356,8 @@ login of its own works in front of it as well: for example oauth2-proxy or
 Authelia with an OpenID Connect provider such as Pocket ID (passkeys). It
 was tested with Caddy, oauth2-proxy and Pocket ID. With such a proxy,
 `LOGIN=off` in `.env` turns Calavera's own login off, so you sign in once.
+(Everyone the proxy lets in then has full access: restricted access needs
+Calavera's own login.)
 What matters:
 
 - **Nothing may reach Calavera past the proxy.** Set `BIND_ADDRESS` to
@@ -567,6 +571,19 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.20.0
+
+Nothing to do. New and off until you set it: [restricted
+access](USAGE.md#restricted-access), a second password for people in your
+household. With a compose file of your own, add
+`CALAVERA_RESTRICTED_PASSWORD: ${RESTRICTED_PASSWORD:-}` to the app's
+environment if you want to set it in `.env`; under *Account* it works
+without. `GET /api/status` no longer has the wrapper's log
+(`wrapper.log_tail`); it is at `GET /api/account/log`.
+
+Going back to 0.19.0 works, but it does not know restricted access: whoever
+used it is signed out, and its password opens nothing.
 
 ### Upgrading to 0.19.0
 

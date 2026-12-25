@@ -31,7 +31,10 @@ export function Sessions() {
   const end = async (s: SessionInfo) => {
     const ok = await confirm({
       title: `Sign out ${s.name}?`,
-      message: "It can sign in again with the password. To keep someone out, change the password as well.",
+      message:
+        s.access === "restricted"
+          ? "Its waiting downloads are canceled. It can sign in again with the password for restricted access; to keep someone out, change that as well."
+          : "It can sign in again with the password. To keep someone out, change the password as well.",
       action: "Sign out",
       destructive: true,
     });
@@ -40,7 +43,7 @@ export function Sessions() {
   const endOthers = async () => {
     const ok = await confirm({
       title: `Sign out ${plural(others, "other browser")}?`,
-      message: "Only this browser stays signed in.",
+      message: "Only this browser stays signed in. Waiting downloads of browsers with restricted access are canceled.",
       action: "Sign out",
       destructive: true,
     });
@@ -100,6 +103,7 @@ function SessionRow({ session, onRename, onEnd }: { session: SessionInfo; onRena
       <div className="setting-text">
         <strong>{session.name}</strong>
         <span>
+          {session.access === "restricted" && "Restricted access · "}
           {session.current ? "This browser" : `Last used ${dayAndTime(session.seen_at)}`} · signed in {dayAndTime(session.created_at)}
         </span>
       </div>

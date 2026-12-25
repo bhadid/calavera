@@ -58,8 +58,18 @@ export function useSignIn() {
   const wrapper = status?.wrapper;
   const login = wrapper?.login;
   const inProgress = login?.state === "running" || login?.state === "awaiting_2fa";
+  // The wrapper's log, read again with every new status (every 2 seconds
+  // during a sign-in).
+  const [log, setLog] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    if (status) api.accountLog().then((lines) => alive && setLog(lines), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [status]);
   // wrapper-lite logs every status poll; those lines say nothing useful.
-  const logLines = (wrapper?.log_tail ?? []).filter((line) => !line.includes("request: GET /status"));
+  const logLines = log.filter((line) => !line.includes("request: GET /status"));
   const step = login?.state === "awaiting_2fa" ? 2 : login?.state === "running" ? 1 : 0;
   return {
     status, wrapper, login, inProgress, logLines, step,

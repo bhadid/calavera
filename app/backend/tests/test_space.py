@@ -118,7 +118,7 @@ def job(kind="album", device=False, job_id="aaaaaaaaaaaa", status="queued", fini
     return {
         "id": job_id, "url": "https://music.apple.com/de/album/x/1", "kind": kind, "storefront": "de",
         "apple_id": "1", "status": status, "options": {"destination": "device"} if device else {},
-        "created_at": time.time(), "finished_at": finished_at,
+        "created_at": time.time(), "finished_at": finished_at, "restricted": False,
     }
 
 

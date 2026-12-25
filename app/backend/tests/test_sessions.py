@@ -69,7 +69,7 @@ def test_the_list_shows_every_browser_and_no_secrets(tmp_path):
     app = make_app(tmp_path)
     phone, mac = browser(app), browser(app, MAC)
     assert [(s["name"], s["current"]) for s in sessions(mac)] == [("Chrome on Mac", True), ("Safari on iPhone", False)]
-    assert set(sessions(mac)[0]) == {"id", "name", "created_at", "seen_at", "current"}
+    assert set(sessions(mac)[0]) == {"id", "name", "access", "created_at", "seen_at", "current"}
     token = phone.cookies.get(auth_module.COOKIE)
     text = json.dumps(sessions(phone))
     assert token not in text and auth_module.token_key(token) not in text
@@ -113,7 +113,7 @@ def test_renaming_also_renames_on_the_jobs(tmp_path):
     assert http.put(f"/api/auth/sessions/{mine}", json={"name": "  Kitchen\n tablet "}).json() == {"name": "Kitchen tablet"}
     assert sessions(http)[0]["name"] == "Kitchen tablet"
     assert http.get("/api/jobs").json()["jobs"][0]["session_name"] == "Kitchen tablet"
-    assert http.get("/api/status").json()["session"] == {"id": mine, "name": "Kitchen tablet"}
+    assert http.get("/api/status").json()["session"] == {"id": mine, "name": "Kitchen tablet", "access": "full"}
     assert http.put(f"/api/auth/sessions/{mine}", json={"name": " \t "}).status_code == 422
     assert http.put("/api/auth/sessions/nope", json={"name": "x"}).status_code == 404
     assert len(http.put(f"/api/auth/sessions/{mine}", json={"name": "x" * 100}).json()["name"]) == auth_module.SESSION_NAME_MAX
@@ -284,9 +284,9 @@ def read_stream(app, http, act):
     managers, sent = [], []
     subscribe = JobManager.subscribe
 
-    def noted(self):
+    def noted(self, only=None):
         managers.append(self)
-        return subscribe(self)
+        return subscribe(self, only)
 
     async def run():
         asked = False
@@ -331,7 +331,7 @@ def test_an_ended_session_gets_nothing_more(tmp_path):
 
     sent, manager = read_stream(app, phone, act)
     assert not any("removed" in chunk for chunk in sent)  # neither was sent when the session ended
-    assert manager._subscribers == set()
+    assert not manager._subscribers
 
 
 def test_ending_a_session_wakes_its_stream(tmp_path):
@@ -340,7 +340,7 @@ def test_ending_a_session_wakes_its_stream(tmp_path):
 
     def act(manager):
         Auth(Database(tmp_path / "data" / "calavera.db"), env_password=PASSWORD).end_other_sessions(mac.cookies.get(auth_module.COOKIE))
-        manager.recheck_streams()
+        manager.sessions_ended()
 
     started = time.monotonic()
     read_stream(app, phone, act)
@@ -362,7 +362,7 @@ def test_notes_to_the_stream_are_not_sent(tmp_path):
     app = make_app(tmp_path)
 
     def act(manager):
-        manager.recheck_streams()
+        manager.sessions_ended()
         manager.session_renamed("a", "Kitchen")
         for queue in manager._subscribers:
             queue.put_nowait(STREAM_ENDS)
