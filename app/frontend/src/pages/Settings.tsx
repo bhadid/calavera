@@ -114,7 +114,7 @@ export function SettingsPage() {
                 <div className="setting">
                   <div className="setting-text">
                     <strong>Cover art size</strong>
-                    <span>Square, in pixels. Larger covers make larger files.</span>
+                    <span>Larger covers make larger files.</span>
                   </div>
                   <div className="setting-control">
                     <Segmented label="Cover art size" value={draft.cover_size} options={COVERS} onChange={(v) => set("cover_size", v)} />
@@ -193,7 +193,8 @@ export function SettingsPage() {
                   <div className="setting-text">
                     <strong id="after-download-label">Delete after download</strong>
                     <span id="after-download-help">
-                      Deleted from the server 10 minutes after a device has downloaded them.
+                      Frees up space sooner: files are deleted 10 minutes after a device has downloaded them, instead of
+                      after the time set below.
                     </span>
                   </div>
                   <div className="setting-control">
@@ -210,7 +211,7 @@ export function SettingsPage() {
                     <strong>Not yet downloaded to a device</strong>
                     <span>
                       {draft.delete_after_download
-                        ? "Deleted after this time if no device downloads them."
+                        ? "Files that no device has downloaded are deleted after this time."
                         : "Deleted after this time, downloaded or not."}
                     </span>
                   </div>
@@ -223,8 +224,8 @@ export function SettingsPage() {
                   <div className="setting-text">
                     <strong>Failed or skipped downloads</strong>
                     <span>
-                      Files from downloads that failed or found the album already in the library. <em>Keep</em> and{" "}
-                      <em>Add missing tracks</em> need them.
+                      Files from downloads that failed, or were skipped because the album is already in the library.{" "}
+                      <em>Keep</em> and <em>Add missing tracks</em> need them.
                     </span>
                   </div>
                   <div className="setting-control">
@@ -610,8 +611,8 @@ function StoreAndLanguage({
           <label className="setting-text" htmlFor="storefront">
             <strong>Store for search</strong>
             <span>
-              Where search and album pages look. Leave this on Automatic, the store of your Apple account. Other stores can show
-              songs your account cannot download.
+              Leave this on Automatic, the store of your Apple account. Other stores can show songs your account cannot
+              download.
             </span>
           </label>
           <div className="setting-control">
@@ -633,7 +634,8 @@ function StoreAndLanguage({
           <label className="setting-text" htmlFor="language">
             <strong>Metadata language</strong>
             <span>
-              The language of titles, genres and folder names in new downloads. Many choose English for genres.
+              The language of titles, genres and folder names in new downloads. Choose English (en-*) for international
+              genres.
             </span>
           </label>
           <div className="setting-control">

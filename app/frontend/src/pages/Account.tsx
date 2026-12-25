@@ -80,7 +80,7 @@ function CalaveraSection() {
                     ? "Set in .env (APP_PASSWORD); change it there."
                     : changing
                       ? "Other browsers with full access have to sign in again after a change."
-                      : "Signs a browser in with full access."}
+                      : "Your login with full access."}
                 </span>
               </div>
               {!auth.from_env && !changing && (
@@ -115,7 +115,7 @@ function CalaveraSection() {
             <div className="setting">
               <div className="setting-text">
                 <strong>This browser</strong>
-                <span>Signed in until 30 days after its last visit.</span>
+                <span>Signed out after 30 days without use.</span>
               </div>
               <div className="setting-control">
                 <button className="btn btn-gray btn-small" onClick={signOut}>Sign out</button>
@@ -217,7 +217,7 @@ export function AccountPage() {
                     <strong className={`setting-state ${account.tone}`}>{account.text}</strong>
                     <span>
                       {wrapper.ready
-                        ? "Downloads are ready. The session is kept until Apple ends it."
+                        ? "Downloads are ready. The session is kept unless Apple ends it."
                         : expired
                           ? "The session has expired. Sign in again to keep downloading."
                           : wrapper.phase === "starting"
@@ -226,7 +226,7 @@ export function AccountPage() {
                               ? "The wrapper starts once the server's clock is right."
                             : inProgress
                               ? "Signing in…"
-                              : "Sign in once; the session is kept until Apple ends it."}
+                              : "Sign in once; the session is kept unless Apple ends it."}
                     </span>
                   </div>
                   {wrapper.ready && !showForm && (
