@@ -102,6 +102,9 @@ services:
       # LOGIN=off only behind a login proxy of your own.
       CALAVERA_LOGIN: ${LOGIN:-on}
       CALAVERA_PASSWORD: ${APP_PASSWORD:-}
+      # Optional: a second password that allows search and downloads to the
+      # device only. Usually set on the Account page instead.
+      CALAVERA_RESTRICTED_PASSWORD: ${RESTRICTED_PASSWORD:-}
       # /library when LIBRARY_PATH is set, else empty: no library. Set without
       # compose.library.yaml, which mounts it, the app refuses to start
       # rather than quietly run without the library.

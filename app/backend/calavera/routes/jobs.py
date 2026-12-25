@@ -1,4 +1,7 @@
-"""The queue, downloads to the user's device, and live updates."""
+"""The queue, downloads to the user's device, and live updates.
+
+A session with restricted access works with the jobs it added and with no
+others: those do not exist for it (404)."""
 from __future__ import annotations
 
 import asyncio
@@ -12,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 from .. import audio, bundle, urls
+from ..access import RESTRICTED, access
 from ..context import Context
 from ..jobs import RECHECK, STREAM_ENDS, JobError, StagedAlbum
 from ..naming import folder_name
@@ -44,15 +48,19 @@ def routes(ctx: Context) -> APIRouter:
     jobs, library = ctx.jobs, ctx.library
 
     @router.get("/api/jobs")
-    async def list_jobs():
-        return {"jobs": jobs.list()}
+    @access(RESTRICTED)
+    async def list_jobs(request: Request):
+        return {"jobs": jobs.list(ctx.restricted_id(request))}
 
     @router.post("/api/jobs")
+    @access(RESTRICTED)
     async def add_jobs(request: Request, body: NewJobs):
         plain = dict.fromkeys(u.strip() for u in body.urls if u.strip())
         wanted = [NewJobItem(url=u, destination=body.destination) for u in plain] + body.items
         if not wanted:
             raise HTTPException(422, "No links were given.")
+        if ctx.is_restricted(request) and any(item.destination == "library" for item in wanted):
+            raise HTTPException(403, "With restricted access, downloads go to your device.")
         if any(item.destination and item.destination not in jobs.destinations for item in wanted):
             raise HTTPException(422, "This Calavera has no music library: downloads go to your device.")
         session = ctx.session(request)
@@ -64,34 +72,39 @@ def routes(ctx: Context) -> APIRouter:
                 rejected.append({"url": item.url, "error": str(e)})
         return JSONResponse({"added": added, "rejected": rejected}, status_code=201 if added else 422)
 
-    def require_job(job_id: str) -> dict:
+    def require_job(request: Request, job_id: str) -> dict:
+        only = ctx.restricted_id(request)
         job = jobs.get(job_id)
-        if not job:
+        if not job or (only is not None and job["session_id"] != only):
             raise HTTPException(404, "No such job.")
         return job
 
     @router.get("/api/jobs/{job_id}")
-    async def get_job(job_id: str):
-        return {"job": require_job(job_id), "log": jobs.logs(job_id)}
+    @access(RESTRICTED)
+    async def get_job(request: Request, job_id: str):
+        return {"job": require_job(request, job_id), "log": jobs.logs(job_id)}
 
     @router.post("/api/jobs/{job_id}/cancel")
-    async def cancel_job(job_id: str):
-        require_job(job_id)
+    @access(RESTRICTED)
+    async def cancel_job(request: Request, job_id: str):
+        require_job(request, job_id)
         jobs.cancel(job_id)
         return {"job": jobs.get(job_id)}
 
     @router.post("/api/jobs/{job_id}/retry")
-    async def retry_job(job_id: str):
-        require_job(job_id)
+    @access(RESTRICTED)
+    async def retry_job(request: Request, job_id: str):
+        require_job(request, job_id)
         try:
-            jobs.retry(job_id)
+            jobs.retry(job_id, ctx.session(request))
         except JobError as e:
             raise HTTPException(409, str(e)) from e
         return {"job": jobs.get(job_id)}
 
     @router.delete("/api/jobs/{job_id}/files")
-    async def discard_job_files(job_id: str):
-        require_job(job_id)
+    @access(RESTRICTED)
+    async def discard_job_files(request: Request, job_id: str):
+        require_job(request, job_id)
         try:
             jobs.discard_files(job_id)
         except JobError as e:
@@ -99,8 +112,8 @@ def routes(ctx: Context) -> APIRouter:
         return {"job": jobs.get(job_id)}
 
     # -- downloads to the user's device ------------------------------------------
-    def ready_files(job_id: str) -> tuple[dict, list[StagedAlbum], list[bundle.Entry]]:
-        job = require_job(job_id)
+    def ready_files(request: Request, job_id: str) -> tuple[dict, list[StagedAlbum], list[bundle.Entry]]:
+        job = require_job(request, job_id)
         if job["status"] != "ready":
             raise HTTPException(409, "This job has nothing to download.")
         albums = jobs.staged_albums(job_id)
@@ -115,14 +128,15 @@ def routes(ctx: Context) -> APIRouter:
         return WhenSent(response, done) if reaches_end(request.headers.get("range"), entry.size) else response
 
     @router.get("/api/jobs/{job_id}/download")
-    async def download_job(job_id: str, request: Request):
+    @access(RESTRICTED)
+    async def download_job(request: Request, job_id: str):
         """A job's files: the file itself when there is one track, otherwise
         a ZIP made while it is sent. From staging for a job that is ready,
         from the library for one whose album is there."""
-        job = require_job(job_id)
-        if job["status"] in ("done", "skipped") and library:
+        job = require_job(request, job_id)
+        if job["status"] in ("done", "skipped") and library and not ctx.is_restricted(request):
             return await library.download(job)
-        job, albums, entries = await asyncio.to_thread(ready_files, job_id)
+        job, albums, entries = await asyncio.to_thread(ready_files, request, job_id)
         tracks = [e for e in entries if e.path.suffix.lower() in audio.AUDIO_EXTS]
         if len(tracks) == 1:
             track = tracks[0]
@@ -139,16 +153,18 @@ def routes(ctx: Context) -> APIRouter:
         ), lambda: jobs.fetched(job_id))
 
     @router.get("/api/jobs/{job_id}/files")
-    async def list_job_files(job_id: str):
+    @access(RESTRICTED)
+    async def list_job_files(request: Request, job_id: str):
         """A ready job's files one by one, for when the ZIP will not do."""
-        _job, _albums, entries = await asyncio.to_thread(ready_files, job_id)
+        _job, _albums, entries = await asyncio.to_thread(ready_files, request, job_id)
         return {"files": [{"index": i, "name": e.name, "size": e.size} for i, e in enumerate(entries)]}
 
     @router.get("/api/jobs/{job_id}/files/{index}")
-    async def download_job_file(job_id: str, index: int, request: Request):
+    @access(RESTRICTED)
+    async def download_job_file(request: Request, job_id: str, index: int):
         # Files are addressed by their place in the list, never by a path
         # taken from the request.
-        _job, _albums, entries = await asyncio.to_thread(ready_files, job_id)
+        _job, _albums, entries = await asyncio.to_thread(ready_files, request, job_id)
         if not 0 <= index < len(entries):
             raise HTTPException(404, "No such file.")
         entry = entries[index]
@@ -156,8 +172,9 @@ def routes(ctx: Context) -> APIRouter:
         return send_file(request, entry, entry.path.name, lambda: jobs.file_sent(job_id, index, audio_files))
 
     @router.delete("/api/jobs/{job_id}")
-    async def remove_job(job_id: str):
-        require_job(job_id)
+    @access(RESTRICTED)
+    async def remove_job(request: Request, job_id: str):
+        require_job(request, job_id)
         try:
             jobs.remove(job_id)
         except JobError as e:
@@ -165,8 +182,9 @@ def routes(ctx: Context) -> APIRouter:
         return {"ok": True}
 
     @router.get("/api/events")
+    @access(RESTRICTED)
     async def events(request: Request):
-        queue = jobs.subscribe()
+        queue = jobs.subscribe(ctx.restricted_id(request))
 
         async def stream():
             ends = time.monotonic() + EVENT_STREAM_SECONDS

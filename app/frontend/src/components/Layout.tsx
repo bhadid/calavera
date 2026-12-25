@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "../lib/accent"; // applies the saved accent and draws the tab icon
+import { isRestricted } from "../lib/access";
 import { leftReloadedPage } from "../lib/api";
 import { bytes } from "../lib/format";
 import { useInstanceName } from "../lib/name";
@@ -12,18 +13,22 @@ import { Icon, type IconName } from "./Icon";
 
 // The same four destinations are a sidebar on wide screens and a tab bar on
 // phones, as in Apple's own apps.
-const NAV: { to: string; label: string; icon: IconName }[] = [
+const PAGES: { to: string; label: string; icon: IconName }[] = [
   { to: "/search", label: "Search", icon: "search" },
   { to: "/queue", label: "Queue", icon: "queue" },
   { to: "/settings", label: "Settings", icon: "settings" },
   { to: "/account", label: "Account", icon: "user" },
 ];
 
+/** With restricted access there is no Account page: the Apple account is not theirs. */
+const nav = () => PAGES.filter((page) => page.to !== "/account" || !isRestricted());
+
 export type Tone = "ok" | "warn" | "bad";
 
 export function accountState(status: Status | null): { tone: Tone; text: string } {
   if (!status) return { tone: "warn", text: "Checking" };
   const { wrapper } = status;
+  if (isRestricted()) return wrapper.ready ? { tone: "ok", text: "Ready" } : { tone: "bad", text: "Not available" };
   if (wrapper.ready) return { tone: "ok", text: "Signed in" };
   if (!wrapper.reachable) return { tone: "bad", text: "Wrapper offline" };
   if (wrapper.phase === "needs_fix") return { tone: "bad", text: "Needs a fix" };
@@ -84,7 +89,7 @@ export function Layout() {
           <span className="brand-name">{name}</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
-          {NAV.map((item) => (
+          {nav().map((item) => (
             <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
               <Icon name={item.icon} size={22} />
               <span>{item.label}</span>
@@ -104,10 +109,17 @@ export function Layout() {
           ))}
         </nav>
         <div className="side-status" role="status">
-          <NavLink to="/account">
-            <span className="muted">Apple Music</span>
-            <State {...account} />
-          </NavLink>
+          {isRestricted() ? (
+            <div>
+              <span className="muted">Downloads</span>
+              <State {...account} />
+            </div>
+          ) : (
+            <NavLink to="/account">
+              <span className="muted">Apple Music</span>
+              <State {...account} />
+            </NavLink>
+          )}
           {library && (
             <NavLink to="/settings">
               <span className="muted">Library</span>
@@ -131,7 +143,7 @@ export function Layout() {
       </main>
 
       <nav className="tabbar" aria-label="Main">
-        {NAV.map((item) => (
+        {nav().map((item) => (
           <NavLink key={item.to} to={item.to} className={({ isActive }) => `tab${isActive ? " active" : ""}`}>
             <Icon name={item.icon} size={25} />
             <span>{item.label}</span>

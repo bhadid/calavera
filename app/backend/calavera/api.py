@@ -14,13 +14,14 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
 from . import __version__
+from .access import NEEDS_FULL, PUBLIC, RESTRICTED, access, check
 from .auth import Auth
 from .catalog import Catalog
 from .config import LOCAL_HOSTS, Config, host_name, is_ip
@@ -78,7 +79,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     catalog = Catalog()
     wrapper = WrapperClient(config.wrapper_url, config.supervisor_url, config.control_token_file)
     settings_model = library.settings_model if library else Settings
-    auth = Auth(db, enabled=config.login, env_password=config.password)
+    auth = Auth(db, enabled=config.login, env_password=config.password, env_restricted=config.restricted_password)
 
     def get_settings() -> Settings:
         return settings_model(**(db.get_kv(settings_routes.SETTINGS_KEY) or {}))
@@ -94,7 +95,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        auth.announce_setup()
+        auth.start()
         jobs.start()
         if library:
             library.start()
@@ -112,6 +113,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
     app = FastAPI(
         title="Calavera", version=__version__, lifespan=lifespan, redoc_url=None,
         docs_url="/api/docs" if docs else None, openapi_url="/api/openapi.json" if docs else None,
+        dependencies=[Depends(check(ctx.is_restricted))],
     )
     allowed_hosts = {host_name(h) for h in (*LOCAL_HOSTS, *config.allowed_hosts)}
 
@@ -156,6 +158,9 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         if (path == "/api" or path.startswith("/api/")) and path not in PUBLIC_API and not ctx.signed_in(request):
             # `login`: Calavera's own login; a 401 from a proxy in front lacks it.
             return JSONResponse({"error": "Sign in to Calavera.", "login": True}, status_code=401)
+        # The API explorer is not one of the routes `check` runs before.
+        if docs and path.startswith(("/api/docs", "/api/openapi")) and ctx.is_restricted(request):
+            return error(403, NEEDS_FULL)
         return None
 
     @app.middleware("http")
@@ -176,6 +181,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
 
     # -- frontend ----------------------------------------------------------------
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
+    @access(RESTRICTED)
     async def _unknown_api(rest: str):
         raise HTTPException(404, "No such API endpoint.")
 
@@ -183,6 +189,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         app.mount("/assets", HashedAssets(directory=config.static_dir / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
+        @access(PUBLIC)
         async def _frontend(path: str):
             # Single-page app: real files are served as-is, every other path
             # gets index.html and is routed in the browser. Outside /assets

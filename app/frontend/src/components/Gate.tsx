@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type AuthState } from "../lib/api";
 import { setAccentFromServer } from "../lib/accent";
+import { setAccess } from "../lib/access";
 import { setInstanceName, useInstanceName } from "../lib/name";
 import { Backdrop } from "./Backdrop";
 import { DotsLogo } from "./DotsLogo";
@@ -27,6 +28,7 @@ export function Gate({ children }: { children: ReactNode }) {
     api.authState().then((s) => {
       setInstanceName(s.name);
       setAccentFromServer(s.accent);
+      setAccess(s.access ?? "full");
       setState(s);
     }, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
   }, []);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../api";
-import { useHasLibrary, useStore } from "../store";
+import { countsHere, useHasLibrary, useStore } from "../store";
 
 /**
  * Whether an album or song is queued, running, owned or ready, and a way to
@@ -14,7 +14,7 @@ export function useQueueItem(url: string, appleId: string, inLibrary?: string | 
   const destination = hasLibrary ? "library" : "device";
   const [busy, setBusy] = useState(false);
   // Only jobs for this destination: a download to the device does not make it owned.
-  const job = jobs.find((j) => j.apple_id === appleId && j.options.destination === destination);
+  const job = jobs.find((j) => countsHere(j) && j.apple_id === appleId && j.options.destination === destination);
   const state: "queued" | "running" | "owned" | "ready" | "available" =
     job?.status === "queued" ? "queued"
     : job?.status === "running" ? "running"

@@ -9,7 +9,7 @@ import { AlbumTile, kindOf, QualityPill, QueueButton, shortName } from "../compo
 import { Icon } from "../components/Icon";
 import { Cover, Notice, span, tint } from "../components/tiles";
 import { albumPath, atTime } from "../lib/format";
-import { useLibraryProblem } from "../lib/store";
+import { useHasLibrary, useLibraryProblem } from "../lib/store";
 
 // The field takes the cursor on arrival only with a mouse. On a phone,
 // focusing it on every visit to the tab brings up the keyboard; in an iOS
@@ -26,6 +26,7 @@ export function SearchPage() {
   const { add, rejected, setRejected, submitting } = useAddLinks();
   const links = linksIn(text);
   const libraryProblem = useLibraryProblem();
+  const hasLibrary = useHasLibrary();
 
   async function addLinks() {
     const refused = await add(links);
@@ -87,11 +88,15 @@ export function SearchPage() {
               <Icon name="link" size={16} />
               {links.length} Apple Music links
             </div>
-            <p className="muted">Albums and songs from these links go to your library together, through the queue.</p>
+            <p className="muted">
+              {hasLibrary
+                ? "Albums and songs from these links go to your library together, through the queue."
+                : "Albums and songs from these links download to this device, one after the other. Keep Calavera open until then."}
+            </p>
             <div className="actions">
               <button className="btn btn-filled" disabled={submitting || Boolean(libraryProblem)} onClick={addLinks} title={libraryProblem ?? undefined}>
-                <Icon name="plus" size={19} weight={2.2} />
-                Add {links.length} to library
+                <Icon name={hasLibrary ? "plus" : "download"} size={19} weight={2.2} />
+                {hasLibrary ? `Add ${links.length} to library` : `Download ${links.length}`}
               </button>
             </div>
           </section>

@@ -62,6 +62,8 @@ class Config:
     # Calavera's own login (auth.py). Off: a login proxy in front does it.
     login: bool = True
     password: str = ""          # from the environment; empty: chosen in the UI
+    # The second password, for restricted access. Empty: set in the UI, or none.
+    restricted_password: str = ""
 
     @property
     def db_path(self) -> Path | None:
@@ -83,4 +85,5 @@ def load() -> Config:
         api_docs=env("CALAVERA_API_DOCS", "") == "1",
         login=env("CALAVERA_LOGIN", "on").strip().lower() not in ("off", "0", "false", "no"),
         password=env("CALAVERA_PASSWORD", ""),
+        restricted_password=env("CALAVERA_RESTRICTED_PASSWORD", ""),
     )

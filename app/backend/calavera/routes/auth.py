@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from ..access import FULL, PUBLIC, RESTRICTED, access
 from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name
 from ..context import Context
 
@@ -26,6 +27,10 @@ class Setup(Password):
 class NewPassword(BaseModel):
     current: str = Field(min_length=1, max_length=1024)
     new: str = Field(min_length=1, max_length=1024)
+
+
+class ChosenPassword(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
 
 
 class SessionName(BaseModel):
@@ -49,6 +54,7 @@ def routes(ctx: Context) -> APIRouter:
         return response
 
     @router.get("/api/auth")
+    @access(PUBLIC)
     async def auth_state(request: Request):
         token = request.cookies.get(COOKIE)
         state = await asyncio.to_thread(auth.state, token)
@@ -62,6 +68,7 @@ def routes(ctx: Context) -> APIRouter:
         return state
 
     @router.post("/api/auth/setup")
+    @access(PUBLIC)
     async def auth_setup(request: Request, body: Setup):
         try:
             token = await asyncio.to_thread(auth.setup, body.code, body.password, client(request), device(request))
@@ -70,6 +77,7 @@ def routes(ctx: Context) -> APIRouter:
         return with_session(request, token)
 
     @router.post("/api/auth/setup-code")
+    @access(PUBLIC)
     async def auth_setup_code(request: Request, body: SetupCode):
         try:
             await asyncio.to_thread(auth.check_setup_code, body.code, client(request))
@@ -78,6 +86,7 @@ def routes(ctx: Context) -> APIRouter:
         return {"ok": True}
 
     @router.post("/api/auth/login")
+    @access(PUBLIC)
     async def auth_login(request: Request, body: Password):
         try:
             token = await asyncio.to_thread(auth.login, body.password, client(request), device(request))
@@ -86,29 +95,59 @@ def routes(ctx: Context) -> APIRouter:
         return with_session(request, token)
 
     @router.post("/api/auth/logout")
+    @access(RESTRICTED)
     async def auth_logout(request: Request):
         await asyncio.to_thread(auth.end_session, request.cookies.get(COOKIE))
-        jobs.recheck_streams()
+        jobs.sessions_ended()
         response = JSONResponse({"ok": True})
         response.delete_cookie(COOKIE, path="/")
         return response
 
     @router.post("/api/auth/password")
+    @access(FULL)
     async def auth_password(request: Request, body: NewPassword):
         try:
             await asyncio.to_thread(auth.change_password, body.current, body.new, request.cookies.get(COOKIE), client(request))
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
-        jobs.recheck_streams()
+        jobs.sessions_ended()
         return {"ok": True}
+
+    # -- the password for restricted access -----------------------------------------
+    @router.get("/api/auth/restricted")
+    @access(FULL)
+    async def restricted_state():
+        return auth.restricted_state()
+
+    @router.put("/api/auth/restricted")
+    @access(FULL)
+    async def set_restricted(body: ChosenPassword):
+        try:
+            await asyncio.to_thread(auth.set_restricted_password, body.password)
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        jobs.sessions_ended()
+        return auth.restricted_state()
+
+    @router.delete("/api/auth/restricted")
+    @access(FULL)
+    async def remove_restricted():
+        try:
+            auth.remove_restricted_password()
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        jobs.sessions_ended()
+        return auth.restricted_state()
 
     # -- the signed-in browsers ----------------------------------------------------
     @router.get("/api/auth/sessions")
+    @access(FULL)
     async def list_sessions(request: Request):
         """The signed-in browsers, this one first. None with LOGIN=off."""
         return {"sessions": auth.sessions(request.cookies.get(COOKIE)) if auth.enabled else []}
 
     @router.put("/api/auth/sessions/{session_id}")
+    @access(FULL)
     async def rename_session(session_id: str, body: SessionName):
         try:
             name = auth.rename_session(session_id, body.name)
@@ -118,19 +157,21 @@ def routes(ctx: Context) -> APIRouter:
         return {"name": name}
 
     @router.delete("/api/auth/sessions/{session_id}")
+    @access(FULL)
     async def end_session(session_id: str):
         try:
             auth.end_session_by_id(session_id)
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
-        jobs.recheck_streams()
+        jobs.sessions_ended()
         return {"ok": True}
 
     @router.delete("/api/auth/sessions")
+    @access(FULL)
     async def end_other_sessions(request: Request):
         """Signs out every browser but this one."""
         ended = auth.end_other_sessions(request.cookies.get(COOKIE))
-        jobs.recheck_streams()
+        jobs.sessions_ended()
         return {"ended": ended}
 
     return router

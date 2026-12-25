@@ -17,6 +17,7 @@ import type {
   Storefront,
   Status,
 } from "./types";
+import type { Access } from "./access";
 
 /** An error whose message is safe to show to the user. */
 export class ApiError extends Error {
@@ -100,10 +101,21 @@ export interface AuthState {
   /** The password comes from .env and cannot be changed in the UI. */
   from_env: boolean;
   signed_in: boolean;
+  /** Of this browser; null when it is not signed in. */
+  access: Access | null;
   /** This Calavera's name (Settings, Appearance); empty: Calavera. */
   name: string;
   /** The accent colour's hue (Settings, Appearance); null: monochrome. */
   accent: number | null;
+}
+
+/** The password for restricted access. */
+export interface RestrictedState {
+  on: boolean;
+  /** Set in .env (RESTRICTED_PASSWORD): it can't be changed in the UI. */
+  from_env: boolean;
+  /** false with LOGIN=off. */
+  available: boolean;
 }
 
 export const api = {
@@ -113,6 +125,10 @@ export const api = {
   signIn: (password: string) => request<unknown>("POST", "/auth/login", { password }),
   signOut: () => request<unknown>("POST", "/auth/logout"),
   changePassword: (current: string, next: string) => request<unknown>("POST", "/auth/password", { current, new: next }),
+
+  restricted: () => request<RestrictedState>("GET", "/auth/restricted"),
+  setRestricted: (password: string) => request<RestrictedState>("PUT", "/auth/restricted", { password }),
+  removeRestricted: () => request<RestrictedState>("DELETE", "/auth/restricted"),
 
   sessions: () => request<{ sessions: SessionInfo[] }>("GET", "/auth/sessions").then((r) => r.sessions),
   renameSession: (id: string, name: string) => request<{ name: string }>("PUT", `/auth/sessions/${id}`, { name }),
@@ -166,6 +182,9 @@ export const api = {
 
   login: (email: string, password: string) => request<unknown>("POST", "/account/login", { email, password }),
   submitCode: (code: string) => request<unknown>("POST", "/account/code", { code }),
+
+  /** The wrapper's last log lines. */
+  accountLog: () => request<{ lines: string[] }>("GET", "/account/log").then((r) => r.lines),
 
   storefronts: () => request<{ storefronts: Storefront[]; stale_since: number | null }>("GET", "/catalog/storefronts"),
   search: (q: string, fresh?: boolean) => request<SearchResults>("GET", `/catalog/search${query({ q }, fresh)}`),

@@ -1,4 +1,5 @@
-"""Calavera's own login: one password for the household.
+"""Calavera's own login: one password for the household, and if wanted a
+second one for restricted access.
 
 The password is chosen in the UI on first start. To prove that whoever
 chooses it has access to the server, that needs a one-time setup code,
@@ -13,8 +14,14 @@ keeps only its SHA-256 (with the password's scrypt hash), so neither can be
 used from a copy of the database. Each session has an id of its own, which
 says nothing about the token, and a name ("Safari on iPhone"): the Account
 page lists and ends sessions by them, and jobs keep both. Changing the
-password ends every other session; `python -m calavera reset-password` ends
-them all.
+password ends every other session with full access; `python -m calavera
+reset-password` ends them all.
+
+The second password (off until it is set, in the UI or as
+CALAVERA_RESTRICTED_PASSWORD) starts sessions that may search and download
+to their device, nothing else (see access.py). There is one field to sign
+in: which password it was decides. Setting, changing or removing it ends
+every restricted session.
 """
 from __future__ import annotations
 
@@ -26,10 +33,14 @@ import threading
 import time
 from collections import deque
 
+from .access import FULL, RESTRICTED
 from .db import Database
 from .settings import tidy_line
 
 PASSWORD_KEY = "auth.password"   # {"salt", "hash", "changed_at"}
+RESTRICTED_KEY = "auth.restricted"  # the same, for restricted access
+# The hash of the last CALAVERA_RESTRICTED_PASSWORD, to notice a new one.
+RESTRICTED_ENV_KEY = "auth.restricted_env"
 OLD_SESSIONS_KEY = "auth.sessions"  # until 0.19.0; now the sessions table
 COOKIE = "calavera_session"
 SESSION_SECONDS = 30 * 86400     # since last use
@@ -55,6 +66,29 @@ def hash_password(password: str, salt: bytes) -> bytes:
 
 def token_key(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def restricted_token_key(token: str) -> str:
+    """Restricted sessions are kept under another hash of their token than
+    full ones: Calavera 0.19 has the same table but knows full access only,
+    and after going back to it their tokens must fit nothing."""
+    return hashlib.sha256(b"restricted:" + token.encode()).hexdigest()
+
+
+def token_keys(token: str) -> tuple[str, str]:
+    return token_key(token), restricted_token_key(token)
+
+
+def matches(password: str, stored: dict | None) -> bool:
+    """Whether `password` is the one `stored` ({"salt", "hash"}) was made from."""
+    if not stored:
+        return False
+    return hmac.compare_digest(hash_password(password, bytes.fromhex(stored["salt"])).hex(), stored["hash"])
+
+
+def make_record(password: str) -> dict:
+    salt = secrets.token_bytes(16)
+    return {"salt": salt.hex(), "hash": hash_password(password, salt).hex(), "changed_at": time.time()}
 
 
 # What a User-Agent says, the first match wins: most browsers also name others.
@@ -89,10 +123,11 @@ class AuthError(Exception):
 
 
 class Auth:
-    def __init__(self, db: Database, enabled: bool = True, env_password: str = "") -> None:
+    def __init__(self, db: Database, enabled: bool = True, env_password: str = "", env_restricted: str = "") -> None:
         self._db = db
         self.enabled = enabled
         self._env_password = env_password
+        self._env_restricted = env_restricted
         self.setup_code: str | None = None
         self._failures: dict[str, deque[float]] = {}
         self._failures_lock = threading.Lock()
@@ -101,6 +136,20 @@ class Auth:
         self._password_lock = threading.Lock()
         db.delete_kv(OLD_SESSIONS_KEY)
 
+    def start(self) -> None:
+        """When the app starts: notice what changed in the environment."""
+        if self._env_restricted:
+            if not matches(self._env_restricted, self._db.get_kv(RESTRICTED_ENV_KEY)):
+                self._db.delete_sessions(access=RESTRICTED)
+                self._db.set_kv(RESTRICTED_ENV_KEY, make_record(self._env_restricted))
+            if self.enabled and self.configured() and self._password_matches(self._env_restricted, self._db.get_kv(PASSWORD_KEY)):
+                log("RESTRICTED_PASSWORD is the same as the main password, so it gives full access. Choose another one.")
+        else:
+            self._db.delete_kv(RESTRICTED_ENV_KEY)
+            if not self.restricted_on():
+                self._db.delete_sessions(access=RESTRICTED)
+        self.announce_setup()
+
     # -- state ---------------------------------------------------------------
     @property
     def from_env(self) -> bool:
@@ -108,6 +157,13 @@ class Auth:
 
     def configured(self) -> bool:
         return self.from_env or self._db.get_kv(PASSWORD_KEY) is not None
+
+    def restricted_on(self) -> bool:
+        """Whether there is a password for restricted access."""
+        return self.enabled and (bool(self._env_restricted) or self._db.get_kv(RESTRICTED_KEY) is not None)
+
+    def restricted_state(self) -> dict:
+        return {"on": self.restricted_on(), "from_env": bool(self._env_restricted), "available": self.enabled}
 
     def needs_setup(self) -> bool:
         return self.enabled and not self.configured()
@@ -125,11 +181,14 @@ class Auth:
 
     def state(self, token: str | None) -> dict:
         self.announce_setup()
+        session = self.session(token) if self.enabled else None
         return {
             "enabled": self.enabled,
             "configured": self.configured(),
             "from_env": self.from_env,
-            "signed_in": not self.enabled or self.session_valid(token),
+            "signed_in": not self.enabled or session is not None,
+            # Of this browser; null when it is not signed in.
+            "access": FULL if not self.enabled else session["access"] if session else None,
         }
 
     # -- failures ------------------------------------------------------------
@@ -163,15 +222,21 @@ class Auth:
     def _password_matches(self, password: str, stored: dict | None) -> bool:
         if self._env_password:
             return hmac.compare_digest(password.encode(), self._env_password.encode())
-        if not stored:
-            return False
-        return hmac.compare_digest(hash_password(password, bytes.fromhex(stored["salt"])).hex(), stored["hash"])
+        return matches(password, stored)
+
+    def _restricted_matches(self, password: str, stored: dict | None) -> bool:
+        if self._env_restricted:
+            return hmac.compare_digest(password.encode(), self._env_restricted.encode())
+        return matches(password, stored)
 
     def _new_password(self, password: str) -> dict:
         if len(password) < MIN_PASSWORD:
             raise AuthError(f"Choose a password of at least {MIN_PASSWORD} characters.", 422)
-        salt = secrets.token_bytes(16)
-        return {"salt": salt.hex(), "hash": hash_password(password, salt).hex(), "changed_at": time.time()}
+        return make_record(password)
+
+    def _refuse_same(self, same: bool) -> None:
+        if same:
+            raise AuthError("The passwords for full and for restricted access must differ.", 422)
 
     def check_setup_code(self, code: str, client: str) -> None:
         """Refuse a wrong setup code (counted as a failed attempt). The UI
@@ -192,6 +257,7 @@ class Auth:
         self.check_setup_code(code, client)
         chosen = self._new_password(password)
         with self._password_lock:
+            self._refuse_same(self._restricted_matches(password, self._db.get_kv(RESTRICTED_KEY)))
             if not self.needs_setup():
                 raise AuthError("A password is already set.", 409)
             self._db.set_kv(PASSWORD_KEY, chosen)
@@ -201,16 +267,22 @@ class Auth:
         return token
 
     def login(self, password: str, client: str, name: str = "") -> str:
-        """Returns a new session token. `name`: what to call the session."""
+        """Returns a new session token, with the access that the password
+        gives. `name`: what to call the session."""
         if not self.configured():
             raise AuthError("No password is set yet.", 409)
         attempt = self._attempt(client)
-        stored = self._db.get_kv(PASSWORD_KEY)
-        if self._password_matches(password, stored):
-            with self._password_lock:
-                if self.from_env or self._db.get_kv(PASSWORD_KEY) == stored:
-                    self._succeeded(client, attempt)
-                    return self.new_session(name)
+        # The main password first: were the two the same, it decides.
+        for key, access, right in (
+            (PASSWORD_KEY, FULL, self._password_matches), (RESTRICTED_KEY, RESTRICTED, self._restricted_matches),
+        ):
+            stored = self._db.get_kv(key)
+            if right(password, stored):
+                with self._password_lock:
+                    if self._db.get_kv(key) == stored:
+                        self._succeeded(client, attempt)
+                        return self.new_session(name, access)
+                break
         raise AuthError("Wrong password.", 401)
 
     def change_password(self, current: str, new: str, token: str | None, client: str) -> None:
@@ -223,17 +295,43 @@ class Auth:
         self._succeeded(client, attempt)
         chosen = self._new_password(new)
         with self._password_lock:
+            self._refuse_same(self._restricted_matches(new, self._db.get_kv(RESTRICTED_KEY)))
             if self._db.get_kv(PASSWORD_KEY) != stored:
                 raise AuthError("The password was changed meanwhile. Try again.", 409)
             self._db.set_kv(PASSWORD_KEY, chosen)
-            self.end_other_sessions(token)  # every other browser has to sign in again
+            # Every other browser that had it has to sign in again.
+            self._db.delete_sessions(keep=self._id_of(token), access=FULL)
+
+    def set_restricted_password(self, password: str) -> None:
+        """Set or change the password for restricted access; whoever used the
+        old one is signed out."""
+        self._restricted_from_ui()
+        chosen = self._new_password(password)
+        with self._password_lock:
+            self._refuse_same(self._password_matches(password, self._db.get_kv(PASSWORD_KEY)))
+            self._db.set_kv(RESTRICTED_KEY, chosen)
+            self._db.delete_sessions(access=RESTRICTED)
+
+    def remove_restricted_password(self) -> None:
+        """Restricted access is off again, and its sessions end."""
+        self._restricted_from_ui()
+        with self._password_lock:
+            self._db.delete_kv(RESTRICTED_KEY)
+            self._db.delete_sessions(access=RESTRICTED)
+
+    def _restricted_from_ui(self) -> None:
+        if not self.enabled:
+            raise AuthError("Restricted access needs Calavera's own login, which is off (LOGIN=off).", 409)
+        if self._env_restricted:
+            raise AuthError("The password for restricted access is set in .env (RESTRICTED_PASSWORD); change it there.", 409)
 
     # -- sessions ------------------------------------------------------------
-    def new_session(self, name: str = "") -> str:
+    def new_session(self, name: str = "", access: str = FULL) -> str:
         token = secrets.token_urlsafe(32)
+        key = token_key(token) if access == FULL else restricted_token_key(token)
         now = time.time()
         self._db.insert_session({
-            "id": secrets.token_hex(8), "token_hash": token_key(token), "access": "full",
+            "id": secrets.token_hex(8), "token_hash": key, "access": access,
             "name": name or "Unknown browser", "created_at": now, "seen_at": now,
         })
         self._db.prune_sessions(now - SESSION_SECONDS, MAX_SESSIONS)
@@ -241,9 +339,11 @@ class Auth:
 
     def session(self, token: str | None) -> dict | None:
         """The session a token belongs to, or None. Notes that it was used."""
-        session = self._db.get_session(token_key(token)) if token else None
+        session = self._db.get_session(*token_keys(token)) if token else None
         now = time.time()
         if not session or now - session["seen_at"] >= SESSION_SECONDS:
+            return None
+        if session["access"] != FULL and not self.restricted_on():
             return None
         if now - session["seen_at"] >= SEEN_EVERY:
             self._db.touch_session(session["id"], now)
@@ -255,10 +355,10 @@ class Auth:
     def sessions(self, token: str | None) -> list[dict]:
         """Every session, this browser's (`current`) first, without the
         hashes of their tokens."""
-        mine = token_key(token) if token else ""
+        mine = self._id_of(token)
         now = time.time()
         found = [
-            {"id": s["id"], "name": s["name"], "created_at": s["created_at"], "seen_at": s["seen_at"], "current": s["token_hash"] == mine}
+            {**{k: s[k] for k in ("id", "name", "access", "created_at", "seen_at")}, "current": s["id"] == mine}
             for s in self._db.list_sessions() if now - s["seen_at"] < SESSION_SECONDS
         ]
         return sorted(found, key=lambda s: not s["current"])
@@ -278,16 +378,19 @@ class Auth:
 
     def end_other_sessions(self, token: str | None) -> int:
         """End every session but the one of `token`; returns how many."""
-        mine = self._db.get_session(token_key(token)) if token else None
-        return self._db.delete_sessions(keep=mine["id"] if mine else "")
+        return self._db.delete_sessions(keep=self._id_of(token))
 
     def end_session(self, token: str | None) -> None:
-        mine = self._db.get_session(token_key(token)) if token else None
-        if mine:
-            self._db.delete_session(mine["id"])
+        self._db.delete_session(self._id_of(token))
+
+    def _id_of(self, token: str | None) -> str:
+        session = self._db.get_session(*token_keys(token)) if token else None
+        return session["id"] if session else ""
 
 
 def reset(db: Database) -> None:
-    """Forget the password and end every session (the reset-password command)."""
+    """Forget the password and end every session (the reset-password command).
+    The one for restricted access stays: it opens nothing by itself while no
+    main password is set."""
     db.delete_kv(PASSWORD_KEY)
     db.delete_sessions()

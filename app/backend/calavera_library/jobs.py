@@ -127,6 +127,8 @@ class LibraryJobs(JobManager):
             self._log(job_id, line)
 
     async def _failed_download_note(self, job_id: str) -> str:
+        if not self._keeps_files(self._db.get_job(job_id)):
+            return ""
         return kept_note(await self._keep_finished(job_id))
 
     async def _keep_finished(self, job_id: str) -> int:
@@ -149,6 +151,8 @@ class LibraryJobs(JobManager):
         job = self._db.get_job(job_id)
         if not job or job["status"] in ACTIVE:
             raise JobError("Only a finished job can be imported.")
+        if job["restricted"]:
+            raise JobError("This was downloaded with restricted access, so it stays out of the library. Open the album to add it.")
         resume = bool(self._staged_tracks(job_id))
         if not resume:
             self.discard_files(job_id)

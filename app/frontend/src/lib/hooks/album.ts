@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { plural, qualityLabel, qualityNumbers } from "../format";
-import { useStore } from "../store";
+import { countsHere, useStore } from "../store";
 import type { AlbumDetail, Destination, Track } from "../types";
 
 /** Why a song cannot be chosen, in words; null if it can. */
@@ -91,6 +91,7 @@ export function useAlbumPage(id: string, storefront?: string) {
     album
       ? jobs.find(
           (j) =>
+            countsHere(j) &&
             j.apple_id === album.id &&
             (j.status === "queued" || j.status === "running") &&
             j.options.destination === destination,
@@ -101,7 +102,7 @@ export function useAlbumPage(id: string, storefront?: string) {
   // A download for the device whose files wait (the browser saves them by
   // itself; this is for one that held the download back).
   const readyDevice = album
-    ? jobs.find((j) => j.apple_id === album.id && j.options.destination === "device" && j.status === "ready" && j.has_files && !j.fetched_at)
+    ? jobs.find((j) => countsHere(j) && j.apple_id === album.id && j.options.destination === "device" && j.status === "ready" && j.has_files && !j.fetched_at)
     : undefined;
 
   function toggle(trackId: string) {

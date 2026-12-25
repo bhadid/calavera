@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from calavera import audio, bundle
+from calavera.access import FULL, access
 from calavera.catalog import Catalog, CatalogError
 from calavera.config import Config
 from calavera.db import Database
@@ -193,10 +194,12 @@ class LibraryExtension:
                 raise HTTPException(409, "The media server is set up in .env (SUBSONIC_URL, ...); change it there.")
 
         @app.get("/api/media-server")
+        @access(FULL)
         async def media_server():
             return media_state()
 
         @app.put("/api/media-server")
+        @access(FULL)
         async def save_media_server(body: MediaServerSetup):
             """Test the connection details, and save and use them if they work.
             An empty password keeps the saved one."""
@@ -221,6 +224,7 @@ class LibraryExtension:
             return {**media_state(), **found}
 
         @app.delete("/api/media-server")
+        @access(FULL)
         async def remove_media_server():
             require_ui_setup()
             assert self._db is not None
@@ -229,6 +233,7 @@ class LibraryExtension:
             return media_state()
 
         @app.post("/api/media-server/test")
+        @access(FULL)
         async def media_server_test():
             if not media.configured:
                 raise HTTPException(409, "No media server is set up.")
@@ -238,12 +243,14 @@ class LibraryExtension:
                 return {"ok": False, "message": str(e)}
 
         @app.post("/api/media-server/scan")
+        @access(FULL)
         async def media_server_scan():
             if not media.request_scan():
                 raise HTTPException(409, "No media server is set up.")
             return {"ok": True}
 
         @app.post("/api/jobs/{job_id}/import")
+        @access(FULL)
         async def import_job(job_id: str):
             """Import what the job has (or can still get), adding to an existing
             album folder if there is one. Used for "Keep downloaded tracks" and
@@ -256,6 +263,7 @@ class LibraryExtension:
             return {"job": self.jobs.get(job_id)}
 
         @app.post("/api/staging/discard-kept")
+        @access(FULL)
         async def discard_kept():
             """Discard the files of finished jobs, except downloads waiting for a device."""
             return {"discarded": await asyncio.to_thread(self.jobs.discard_kept)}

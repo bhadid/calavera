@@ -5,6 +5,7 @@ import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
 import { Icon } from "../components/Icon";
 import { accountState } from "../components/Layout";
 import { PasswordField } from "../components/PasswordField";
+import { RestrictedAccess } from "../components/RestrictedAccess";
 import { Sessions } from "../components/Sessions";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
@@ -52,7 +53,7 @@ function CalaveraSection() {
     try {
       await api.changePassword(current, next);
       close();
-      setMessage({ tone: "ok", text: "Password changed. Other browsers have to sign in again." });
+      setMessage({ tone: "ok", text: "Password changed. Other browsers with full access have to sign in again." });
       setChanges((n) => n + 1);
     } catch (err) {
       setMessage({ tone: "bad", text: err instanceof ApiError ? err.message : "The password was not changed." });
@@ -78,8 +79,8 @@ function CalaveraSection() {
                   {auth.from_env
                     ? "Set in .env (APP_PASSWORD); change it there."
                     : changing
-                      ? "Other browsers have to sign in again after a change."
-                      : "Every browser that opens Calavera signs in with it."}
+                      ? "Other browsers with full access have to sign in again after a change."
+                      : "Signs a browser in with full access."}
                 </span>
               </div>
               {!auth.from_env && !changing && (
@@ -110,6 +111,7 @@ function CalaveraSection() {
                 </form>
               )}
             </div>
+            <RestrictedAccess onChange={() => setChanges((n) => n + 1)} />
             <div className="setting">
               <div className="setting-text">
                 <strong>This browser</strong>

@@ -59,6 +59,7 @@ app/
       jobs.py             queue, worker and the pipeline, delivering to the device
       bundle.py           the ZIP of a download for the device, made while it is sent
       extension.py        what the core asks of the library (a Protocol)
+      access.py           who may use a route: full or restricted access
       api.py              puts the app together: request guard, errors, static files
       context.py          the app's parts, handed to the routes
       responses.py        sending files to the browser
@@ -427,7 +428,8 @@ to it.
 
 ## Security model
 
-- One household password, no user accounts (`auth.py`). It is chosen in the
+- One household password and an optional second one for restricted access, no
+  user accounts (`auth.py`). The main one is chosen in the
   UI on first start with a one-time setup code that the app logs, or comes
   from `CALAVERA_PASSWORD`. The database keeps its scrypt hash and the
   SHA-256 of each session token; the browser holds the token in an
@@ -443,6 +445,17 @@ to it.
   are never sent. The name is made from the User-Agent, so it is a hint, not
   proof; no address is stored. When a session ends, its event stream ends at
   once, and a stream sends nothing before checking its session.
+- Restricted access (`access.py`): every route says who may use it, and a
+  check that runs before all of them refuses a restricted session whatever is
+  not marked for it, so also a route where the mark was forgotten. What it
+  may use shows it less: `ctx.restricted_id()` limits jobs and events to its
+  own (others answer 404), `ctx.library_for()` is None for it, and
+  `/api/status` leaves out the account, the library and the disks. Its jobs
+  are marked `restricted` and go to the device; that is checked when they are
+  added, when they run and when someone asks to import them.
+- Restricted sessions are stored under another hash of their token than full
+  ones. Calavera 0.19 has the same table but only knows full access; after
+  going back to it, these tokens fit nothing.
 - Behind a reverse proxy all browsers share one address, and with it the
   limit on wrong passwords. Calavera does not trust `X-Forwarded-For` for
   this, as anyone could make one up. Browsers already signed in are not
@@ -581,6 +594,6 @@ to date (`scripts/favicon.mjs` writes it).
 | a setting | `settings.py` (field + default; a library one in `calavera_library/settings.py`), where it is used, `pages/Settings.tsx`, `lib/types.ts` |
 | a pipeline stage | a method in `jobs.py`, called from `_run`; a label in `STAGE` in `pages/Queue.tsx` |
 | a link type (e.g. playlists) | `urls.py` (`SUPPORTED_KINDS`), `JobManager._collect` (folder layout), `_describe` |
-| an API endpoint | the area's module in `routes/`, `lib/api.ts`, `lib/types.ts` |
+| an API endpoint | the area's module in `routes/`, marked with `@access(...)` (and listed in `tests/test_restricted.py` if restricted access may use it), `lib/api.ts`, `lib/types.ts` |
 | a page | `pages/`, a `<Route>` in `App.tsx`, optionally `NAV` in `Layout.tsx` |
 | a colour or theme | the token block at the top of `styles.css`; accent shades in `lib/accentColour.ts` |
