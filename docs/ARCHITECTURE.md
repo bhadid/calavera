@@ -59,7 +59,11 @@ app/
       jobs.py             queue, worker and the pipeline, delivering to the device
       bundle.py           the ZIP of a download for the device, made while it is sent
       extension.py        what the core asks of the library (a Protocol)
-      api.py              HTTP routes, events, static files, request guard
+      api.py              puts the app together: request guard, errors, static files
+      context.py          the app's parts, handed to the routes
+      responses.py        sending files to the browser
+      routes/             the API's routes: auth, jobs (queue, downloads, events),
+                          catalog, settings (also status and the Apple account)
     calavera_library/     the music library; loaded only when one is configured
       config.py           the library folder and media server, from the environment
       settings.py         the library's settings (keep_files_days, scan_after_import)
@@ -565,6 +569,6 @@ to date (`scripts/favicon.mjs` writes it).
 | a setting | `settings.py` (field + default; a library one in `calavera_library/settings.py`), where it is used, `pages/Settings.tsx`, `lib/types.ts` |
 | a pipeline stage | a method in `jobs.py`, called from `_run`; a label in `STAGE` in `pages/Queue.tsx` |
 | a link type (e.g. playlists) | `urls.py` (`SUPPORTED_KINDS`), `JobManager._collect` (folder layout), `_describe` |
-| an API endpoint | `api.py`, `lib/api.ts`, `lib/types.ts` |
+| an API endpoint | the area's module in `routes/`, `lib/api.ts`, `lib/types.ts` |
 | a page | `pages/`, a `<Route>` in `App.tsx`, optionally `NAV` in `Layout.tsx` |
 | a colour or theme | the token block at the top of `styles.css`; accent shades in `lib/accentColour.ts` |

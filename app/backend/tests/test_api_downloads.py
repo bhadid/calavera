@@ -6,7 +6,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from calavera import api
+from calavera import responses
 from calavera.config import Config
 
 import variants
@@ -143,7 +143,7 @@ def test_single_files_count_once_every_song_was_sent(setup):
     ("bytes=0-8", 10, False), ("bytes=-5", 10, False), ("bytes=0-1, 5-", 10, True), ("items=0-1", 10, True),
 ])
 def test_reaches_end(header, size, whole):
-    assert api.reaches_end(header, size) is whole
+    assert responses.reaches_end(header, size) is whole
 
 
 @pytest.fixture
