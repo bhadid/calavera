@@ -33,16 +33,19 @@ def routes(ctx: Context) -> APIRouter:
         return {"status": "ok", "version": __version__}
 
     @router.get("/api/status")
-    async def status():
+    async def status(request: Request):
         try:
             du = shutil.disk_usage(config.staging_dir)
             staging = {"free_bytes": du.free, "total_bytes": du.total}
         except OSError:
             staging = {"free_bytes": None, "total_bytes": None}
+        session = ctx.session(request)
         extra = await asyncio.to_thread(library.status) if library else {"library": None, "staging": {}}
         return {
             "version": __version__,
             "in_memory": config.data_dir is None,
+            # This browser's sign-in; null with LOGIN=off.
+            "session": {"id": session["id"], "name": session["name"]} if session else None,
             "wrapper": await wrapper.status(),
             "library": extra["library"],
             "staging": {**staging, **extra["staging"]},

@@ -39,6 +39,13 @@ const jobTitle = (job: Job) => job.title || (job.kind === "album" ? "Album" : "S
 const forDevice = (job: Job) => job.options.destination === "device";
 const readyToFetch = (job: Job) => job.status === "ready" && job.has_files;
 
+/** The browser that added a job, if it is known and not this one (or not
+ *  yet known to be this one: until the status is loaded). */
+function useOtherDevice(job: Job): string {
+  const { status } = useStore();
+  return job.session_id === status?.session?.id ? "" : job.session_name;
+}
+
 /** When jobs' files are deleted: the settings (defaults until they are known). */
 interface Keep {
   hours: number;
@@ -308,6 +315,7 @@ function FileList({ jobId }: { jobId: string }) {
 
 function NowTile({ job }: { job: Job }) {
   const { busy, cancel, selection } = useJobActions(job);
+  const otherDevice = useOtherDevice(job);
   const [log, setLog] = useState(false);
   const { className, style } = tint(job.artwork_colors);
   const running = job.status === "running";
@@ -317,7 +325,7 @@ function NowTile({ job }: { job: Job }) {
     <section className={`tile${className}`} style={{ ...span(2, 4, 6), ...style }} aria-labelledby="now-heading">
       <div className="tile-head" id="now-heading">
         <Icon name="download" size={16} />
-        {running ? (forDevice(job) ? "Now downloading for this device" : "Now downloading") : "Starting"}
+        {!running ? "Starting" : !forDevice(job) ? "Now downloading" : `Now downloading for ${otherDevice || "this device"}`}
       </div>
       <div className="now">
         <Link to={jobPage(job)} tabIndex={-1} aria-hidden="true">
@@ -330,6 +338,7 @@ function NowTile({ job }: { job: Job }) {
           <p className="muted">
             {job.artist ? <ArtistNames name={job.artist} artists={job.artists} /> : job.url}
             {selection > 0 && ` · ${plural(selection, "selected song")}`}
+            {otherDevice && !forDevice(job) && ` · from ${otherDevice}`}
           </p>
         </div>
         <div className="now-body">
@@ -358,6 +367,7 @@ function NowTile({ job }: { job: Job }) {
 
 function UpNextItem({ job, first }: { job: Job; first: boolean }) {
   const { busy, cancel } = useJobActions(job);
+  const otherDevice = useOtherDevice(job);
   return (
     <li className="next-item">
       <Cover src={job.artwork_url} className="cover-sm" />
@@ -366,6 +376,7 @@ function UpNextItem({ job, first }: { job: Job; first: boolean }) {
         <span>
           {first ? "Next · " : ""}
           {job.artist || job.url}
+          {otherDevice && ` · from ${otherDevice}`}
         </span>
       </Link>
       <button className="btn btn-plain btn-icon" disabled={busy} onClick={cancel} aria-label={`Cancel ${jobTitle(job)}`}>
@@ -427,6 +438,7 @@ function HistoryRow({ job, policy }: { job: Job; policy: Keep }) {
               {fetchable ? `${keptUntil(job, policy)}.` : job.fetched_at ? "Downloaded to a device." : "Expired before it was downloaded."}
             </p>
           )}
+          {job.session_name && <p className="muted">Added from {job.session_name}.</p>}
           {/* Each result: its folder on one line, the format below it. */}
           {job.result.map((r, i) => {
             const format = [

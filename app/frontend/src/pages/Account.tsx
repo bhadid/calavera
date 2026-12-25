@@ -5,6 +5,7 @@ import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
 import { Icon } from "../components/Icon";
 import { accountState } from "../components/Layout";
 import { PasswordField } from "../components/PasswordField";
+import { Sessions } from "../components/Sessions";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
 
@@ -28,6 +29,8 @@ function Countdown({ deadline }: { deadline: number }) {
 function CalaveraSection() {
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [changing, setChanging] = useState(false);
+  // Password changes: each one signs out browsers, so the list is read again.
+  const [changes, setChanges] = useState(0);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
@@ -50,6 +53,7 @@ function CalaveraSection() {
       await api.changePassword(current, next);
       close();
       setMessage({ tone: "ok", text: "Password changed. Other browsers have to sign in again." });
+      setChanges((n) => n + 1);
     } catch (err) {
       setMessage({ tone: "bad", text: err instanceof ApiError ? err.message : "The password was not changed." });
     }
@@ -118,6 +122,7 @@ function CalaveraSection() {
           </div>
         </section>
       </div>
+      <Sessions key={changes} />
     </>
   );
 }

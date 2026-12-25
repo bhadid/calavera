@@ -85,6 +85,10 @@ if (albumHref) {
 
 p = await page(base + "/account"); await p.wait(3000);
 check("account page renders status", /Apple Music/i.test(await p.ev(`document.querySelector("main").innerText`)), await p.ev(text));
+if (process.env.PASSWORD) {
+  const list = await p.ev(`document.querySelector('[aria-label="Signed-in browsers"]')?.innerText.replace(/\\s+/g, " ") ?? ""`);
+  check("the account page lists this browser", /This browser/.test(list), list.slice(0, 110));
+}
 check("covers allowed by CSP (no errors)", p.errors.length === 0, p.errors.join(" ; ")); await p.close();
 console.log(results.every(Boolean) ? "ALL PASS" : "SOME FAILED");
 process.exit(results.every(Boolean) ? 0 : 1);

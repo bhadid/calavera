@@ -47,7 +47,7 @@ app/
       server.py           runs uvicorn
       config.py           deployment facts from the environment
       settings.py         user-changeable settings (one pydantic model)
-      db.py               SQLite: jobs, job logs, key/value
+      db.py               SQLite: jobs, job logs, sessions, key/value
       urls.py             Apple Music link parsing
       catalog.py          catalogue search and lookup
       memory.py           short memory for catalogue answers
@@ -264,8 +264,9 @@ job id that belong to no job; nothing else in `STAGING_PATH` is touched.
 
 ## Live updates
 
-`GET /api/events` is a Server-Sent Events stream of three event types:
-`job` (full job object), `removed` (job id) and `log` (one log line). The
+`GET /api/events` is a Server-Sent Events stream of four event types:
+`job` (full job object), `removed` (job id), `log` (one log line) and
+`session` (a browser was renamed). The
 frontend loads the job list once and then applies events; on every reconnect
 it reloads the list. Progress events are throttled to about three per second.
 A stream ends after five minutes and the browser opens a new one by itself;
@@ -436,6 +437,17 @@ to it.
   event stream ends when its session does. Wrong passwords and codes are
   limited per client (5 in 5 minutes). `CALAVERA_LOGIN=off` drops all this
   for a login proxy in front ([DEPLOYMENT.md](DEPLOYMENT.md#a-login-in-front)).
+- Each session is a row of the `sessions` table with an id of its own; the
+  Account page lists, renames and ends sessions by it, and jobs keep it with
+  the session's name (`session_id`, `session_name`). The token and its hash
+  are never sent. The name is made from the User-Agent, so it is a hint, not
+  proof; no address is stored. When a session ends, its event stream ends at
+  once, and a stream sends nothing before checking its session.
+- Behind a reverse proxy all browsers share one address, and with it the
+  limit on wrong passwords. Calavera does not trust `X-Forwarded-For` for
+  this, as anyone could make one up. Browsers already signed in are not
+  affected. An attempt counts before the password is checked, and a right
+  password does not clear the wrong ones before it.
 - The frontend's `Gate` (`components/Gate.tsx`) renders the sign-in or setup
   page until the browser is signed in; a 401 with `"login"` reloads into it.
   Any other 401, or a redirect, comes from a login proxy: the frontend shows

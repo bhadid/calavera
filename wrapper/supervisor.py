@@ -9,9 +9,9 @@ Runs inside the wrapper container and does two things:
    Calavera app can report the wrapper's state and run the Apple ID sign-in.
 
 Credentials: the password arrives in the body of `POST /login`, is handed to
-wrapper-lite as a command-line argument (the only interface it offers) and is
-dropped as soon as that process has been started. It is never written to disk,
-never logged, and never returned by the API.
+wrapper-lite through a named pipe (see ARGS_PIPE) and is dropped as soon as
+that process has read it. It is never written to disk, never logged, and never
+returned by the API.
 
 Every request must carry `Authorization: Bearer <token>`. The token is created
 on first start in a volume shared with the app container.

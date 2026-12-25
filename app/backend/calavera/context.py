@@ -29,8 +29,12 @@ class Context:
     settings_model: type[Settings]
     get_settings: Callable[[], Settings]
 
+    def session(self, request: Request) -> dict | None:
+        """The session a request belongs to; None without one (LOGIN=off)."""
+        return self.auth.session(request.cookies.get(COOKIE)) if self.auth.enabled else None
+
     def signed_in(self, request: Request) -> bool:
-        return not self.auth.enabled or self.auth.session_valid(request.cookies.get(COOKIE))
+        return not self.auth.enabled or self.session(request) is not None
 
     async def storefront(self) -> str:
         configured = self.get_settings().storefront

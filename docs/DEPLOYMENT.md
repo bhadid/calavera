@@ -215,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.18.1 https://github.com/bhadid/calavera.git
+git clone --branch v0.19.0 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -248,7 +248,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.18.1:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.19.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options
@@ -568,6 +568,14 @@ settings are kept. Then run checks 2 and 5 from
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
 
+### Upgrading to 0.19.0
+
+Every browser has to sign in once more; the password stays. Nothing else to
+do. New: *Account → Signed-in browsers* lists them and can sign them out.
+To be able to go back, copy `calavera.db` first, with the app stopped
+([what is kept where](#operating) says where it is); 0.18.1 also starts
+with the upgraded file, and asks to sign in again.
+
 ### Upgrading to 0.18.1
 
 Nothing to do.
@@ -789,7 +797,7 @@ with a sign-in yet.
 | Symptom | Look at |
 |---|---|
 | No setup code in `docker compose logs app` | A password is already set: sign in, or reset it with `docker compose exec app python -m calavera reset-password`. With `APP_PASSWORD` set there is no setup. |
-| *Too many attempts* | Five wrong passwords or setup codes in five minutes; wait, then try again. |
+| *Too many attempts* | Five wrong passwords or setup codes in five minutes; wait, then try again. Behind a reverse proxy, all browsers share this limit. |
 | After an upgrade to 0.14.0 the queue is empty | `DATA_PATH=./data` is missing in `.env`; see [Upgrading to 0.14.0](#upgrading-to-0140). |
 | A page says *Calavera does not answer to the host name …* (421) | Add that name to `ALLOWED_HOSTS` in `.env`, then `docker compose up -d`. |
 | *Cross-site request refused* (403) on every change | The reverse proxy changes the `Host` header; pass the original on. |
