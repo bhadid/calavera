@@ -253,6 +253,12 @@ a {
   letter-spacing: 0;
   color: var(--label-2);
 }
+button.tab {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .tab.active {
   color: var(--accent);
 }
@@ -408,8 +414,21 @@ a {
   padding: 0 8px;
   border-radius: 8px;
 }
-.side-status a:hover {
+.side-status a:hover,
+.side-sign-out:hover {
   background: var(--fill);
+}
+.side-sign-out {
+  min-height: 32px;
+  margin: 0 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--label-2);
+  cursor: pointer;
 }
 
 /* ---- page heads --------------------------------------------------------------- */

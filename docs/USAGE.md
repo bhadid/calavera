@@ -54,7 +54,8 @@ the same page, in the same field; the password decides.
 - One browser can have 10 downloads waiting, all of them together 20. Their
   files may take a quarter of the staging disk; a single large album may take
   more when it is the only one.
-- Signing such a browser out, there or from the list, cancels its waiting
+- They sign out at the bottom of the sidebar, or in the tab bar on a phone.
+  Signing such a browser out, there or from the list, cancels its waiting
   downloads. One that runs already finishes, and its files are deleted as
   usual. After signing in again its list starts empty.
 - Changing the password signs out everyone who used the old one, and
