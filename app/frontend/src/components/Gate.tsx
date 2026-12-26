@@ -30,7 +30,7 @@ export function Gate({ children }: { children: ReactNode }) {
       setAccentFromServer(s.accent);
       setAccess(s.access ?? "full");
       setState(s);
-    }, (e) => setFailed(e instanceof ApiError ? e.message : "Calavera could not be reached."));
+    }, (e) => setFailed(e instanceof ApiError ? e.message : "The server could not be reached."));
   }, []);
 
   // The skulls stop while something is typed in a field here (the

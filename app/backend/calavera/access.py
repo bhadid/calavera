@@ -24,7 +24,7 @@ PUBLIC = "public"          # also without a session (see PUBLIC_API in api.py)
 RESTRICTED = "restricted"  # every session
 FULL = "full"              # only sessions with full access
 
-NEEDS_FULL = "This needs full access to Calavera."
+NEEDS_FULL = "This needs full access."
 
 
 def access(level: str) -> Callable[[Any], Any]:

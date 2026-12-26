@@ -92,7 +92,7 @@ export function Layout() {
         message:
           waiting > 0
             ? `${plural(waiting, "waiting download")} will be canceled.`
-            : "To use Calavera again on this device, you need the password.",
+            : "You need the password to sign in again.",
         action: "Sign out",
         destructive: true,
       });

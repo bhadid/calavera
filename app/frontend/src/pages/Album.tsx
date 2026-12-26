@@ -189,7 +189,7 @@ export function AlbumPage() {
             queuedDevice ? (
               "This album is already in the queue."
             ) : (
-              "Downloads the selected songs. Your browser saves them when they are ready; keep Calavera open until then."
+              "Downloads the selected songs. Your browser saves them when they are ready; keep this tab open until then."
             )
           ) : queued ? (
             "This album is already in the queue."
