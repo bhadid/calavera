@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "../lib/accent"; // applies the saved accent and draws the tab icon
 import { isRestricted } from "../lib/access";
-import { leftReloadedPage } from "../lib/api";
-import { bytes } from "../lib/format";
+import { api, leftReloadedPage } from "../lib/api";
+import { bytes, plural } from "../lib/format";
 import { useInstanceName } from "../lib/name";
 import { useStore } from "../lib/store";
 import type { Status } from "../lib/types";
 import { Backdrop } from "./Backdrop";
+import { useConfirm } from "./Confirm";
 import { DotsLogo } from "./DotsLogo";
 import { Icon, type IconName } from "./Icon";
 
@@ -20,7 +21,8 @@ const PAGES: { to: string; label: string; icon: IconName }[] = [
   { to: "/account", label: "Account", icon: "user" },
 ];
 
-/** With restricted access there is no Account page: the Apple account is not theirs. */
+/** With restricted access there is no Account page: the Apple account is not
+ *  theirs. Signing out takes its place in the tab bar. */
 const nav = () => PAGES.filter((page) => page.to !== "/account" || !isRestricted());
 
 export type Tone = "ok" | "warn" | "bad";
@@ -28,7 +30,10 @@ export type Tone = "ok" | "warn" | "bad";
 export function accountState(status: Status | null): { tone: Tone; text: string } {
   if (!status) return { tone: "warn", text: "Checking" };
   const { wrapper } = status;
-  if (isRestricted()) return wrapper.ready ? { tone: "ok", text: "Ready" } : { tone: "bad", text: "Not available" };
+  if (isRestricted()) {
+    if (wrapper.ready) return { tone: "ok", text: "Ready" };
+    return wrapper.phase === "starting" ? { tone: "warn", text: "Connecting" } : { tone: "bad", text: "Not available" };
+  }
   if (wrapper.ready) return { tone: "ok", text: "Signed in" };
   if (!wrapper.reachable) return { tone: "bad", text: "Wrapper offline" };
   if (wrapper.phase === "needs_fix") return { tone: "bad", text: "Needs a fix" };
@@ -61,7 +66,7 @@ export function Layout() {
   const { toasts, dismiss, jobs, status, connected, signedOut, jobsLoaded } = useStore();
   const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
   const account = accountState(status);
-  const library = libraryState(status);
+  const library = isRestricted() ? null : libraryState(status);
   const link: { tone: Tone; text: string } = signedOut
     ? { tone: "bad", text: "Signed out" }
     : connected
@@ -75,6 +80,27 @@ export function Layout() {
     if (arrived.current) arrived.current = false;
     else leftReloadedPage();
   }, [location.pathname]);
+
+  const confirm = useConfirm();
+  /** With restricted access. Asks first if downloads would be lost, and in the
+   *  tab bar always: there a tap beside the next tab must not sign out. */
+  const signOut = async (alwaysAsk: boolean) => {
+    const waiting = jobs.filter((job) => job.status === "queued").length;
+    if (alwaysAsk || waiting > 0) {
+      const ok = await confirm({
+        title: "Sign out?",
+        message:
+          waiting > 0
+            ? `${plural(waiting, "waiting download")} will be canceled.`
+            : "To use Calavera again on this device, you need the password.",
+        action: "Sign out",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    await api.signOut().catch(() => undefined);
+    window.location.reload();
+  };
 
   const name = useInstanceName();
   // The background drifts while downloads are queued or running.
@@ -110,10 +136,13 @@ export function Layout() {
         </nav>
         <div className="side-status" role="status">
           {isRestricted() ? (
-            <div>
-              <span className="muted">Downloads</span>
-              <State {...account} />
-            </div>
+            // Only when they do not work, like the connection below.
+            account.tone === "bad" && (
+              <div>
+                <span className="muted">Downloads</span>
+                <State {...account} />
+              </div>
+            )
           ) : (
             <NavLink to="/account">
               <span className="muted">Apple Music</span>
@@ -134,6 +163,11 @@ export function Layout() {
             </div>
           )}
         </div>
+        {isRestricted() && (
+          <button type="button" className="side-sign-out" onClick={() => signOut(false)}>
+            Sign out
+          </button>
+        )}
       </aside>
 
       <main className="main">
@@ -160,6 +194,12 @@ export function Layout() {
             )}
           </NavLink>
         ))}
+        {isRestricted() && (
+          <button type="button" className="tab" onClick={() => signOut(true)}>
+            <Icon name="signOut" size={25} />
+            <span>Sign out</span>
+          </button>
+        )}
       </nav>
 
       {/* The app's own messages, as capsules over the page: a lasting state
