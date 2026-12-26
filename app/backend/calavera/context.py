@@ -44,7 +44,7 @@ class Context:
             return None
         session = self.session(request)
         if not session:  # it ended while the request was on its way
-            raise HTTPException(401, "Sign in to Calavera.")
+            raise HTTPException(401, "Sign in again.")
         return None if session["access"] == FULL else session["id"]
 
     def is_restricted(self, request: Request) -> bool:

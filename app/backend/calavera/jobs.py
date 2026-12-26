@@ -124,7 +124,7 @@ def expired(jobs: list[dict[str, Any]], now: float, hours: int, after_download: 
     return due
 
 
-ASK = "Ask whoever runs this Calavera."
+ASK = "Ask whoever runs this server."
 
 
 def failure_reason(failures: list[str], restricted: bool = False) -> str:

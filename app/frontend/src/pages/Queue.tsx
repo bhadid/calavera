@@ -160,7 +160,7 @@ export function QueuePage() {
             <Notice tone="warn" role="alert">
               {isRestricted() ? (
                 <>
-                  <strong>Downloads do not work right now.</strong> Ask whoever runs this Calavera.
+                  <strong>Downloads do not work right now.</strong> Ask whoever runs this server.
                 </>
               ) : wrapper.phase === "needs_fix" ? (
                 <>

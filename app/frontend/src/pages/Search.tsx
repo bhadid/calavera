@@ -91,7 +91,7 @@ export function SearchPage() {
             <p className="muted">
               {hasLibrary
                 ? "Albums and songs from these links go to your library together, through the queue."
-                : "Albums and songs from these links download to this device, one after the other. Keep Calavera open until then."}
+                : "Albums and songs from these links download to this device, one after the other. Keep this tab open until then."}
             </p>
             <div className="actions">
               <button className="btn btn-filled" disabled={submitting || Boolean(libraryProblem)} onClick={addLinks} title={libraryProblem ?? undefined}>

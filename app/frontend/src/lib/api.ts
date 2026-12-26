@@ -50,12 +50,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       redirect: "manual", // a redirect is a login page; see SIGNED_OUT
     });
   } catch {
-    throw new ApiError("Calavera could not be reached. Is it still running?", 0);
+    throw new ApiError("The server could not be reached. Is it still running?", 0);
   }
   const data = response.type === "opaqueredirect" ? null : await response.json().catch(() => null);
   if (response.status === 401 && data && data.login === true) {
     location.reload();
-    throw new ApiError("Sign in to Calavera.", 401);
+    throw new ApiError("Sign in again.", 401);
   }
   if (isSignedOut(response)) {
     signedOutListener();

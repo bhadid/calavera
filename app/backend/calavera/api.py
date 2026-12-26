@@ -157,7 +157,7 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         path = request.url.path
         if (path == "/api" or path.startswith("/api/")) and path not in PUBLIC_API and not ctx.signed_in(request):
             # `login`: Calavera's own login; a 401 from a proxy in front lacks it.
-            return JSONResponse({"error": "Sign in to Calavera.", "login": True}, status_code=401)
+            return JSONResponse({"error": "Sign in again.", "login": True}, status_code=401)
         # The API explorer is not one of the routes `check` runs before.
         if docs and path.startswith(("/api/docs", "/api/openapi")) and ctx.is_restricted(request):
             return error(403, NEEDS_FULL)
