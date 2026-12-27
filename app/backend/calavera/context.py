@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 
-from .access import FULL
+from .access import FULL, restricted_only
 from .auth import COOKIE, Auth
 from .catalog import Catalog
 from .config import Config
@@ -31,16 +31,21 @@ class Context:
     get_settings: Callable[[], Settings]
 
     def session(self, request: Request) -> dict | None:
-        """The session a request belongs to; None without one (LOGIN=off)."""
-        return self.auth.session(request.cookies.get(COOKIE)) if self.auth.enabled else None
+        """The session a request belongs to; None without one (LOGIN=off).
+        Where only restricted access is allowed, a full session is none."""
+        if not self.auth.enabled:
+            return None
+        return self.auth.session(request.cookies.get(COOKIE), restricted_only(request))
 
     def signed_in(self, request: Request) -> bool:
-        return not self.auth.enabled or self.session(request) is not None
+        if not self.auth.enabled:  # everyone has full access, so nobody has restricted access
+            return not restricted_only(request)
+        return self.session(request) is not None
 
     def restricted_id(self, request: Request) -> str | None:
         """The session's id if it has restricted access, else None. Anything
         that is not known to have full access counts as restricted."""
-        if not self.auth.enabled:
+        if not self.auth.enabled and not restricted_only(request):
             return None
         session = self.session(request)
         if not session:  # it ended while the request was on its way

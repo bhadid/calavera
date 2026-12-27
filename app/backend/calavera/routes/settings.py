@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import __version__
-from ..access import FULL, PUBLIC, RESTRICTED, access
+from ..access import FULL, PUBLIC, RESTRICTED, access, restricted_only
 from ..context import Context
 
 SETTINGS_KEY = "settings"
@@ -31,8 +31,8 @@ def routes(ctx: Context) -> APIRouter:
     # -- status ------------------------------------------------------------------
     @router.get("/api/health")
     @access(PUBLIC)
-    async def health():
-        return {"status": "ok", "version": __version__}
+    async def health(request: Request):
+        return {"status": "ok"} if restricted_only(request) else {"status": "ok", "version": __version__}
 
     @router.get("/api/status")
     @access(RESTRICTED)

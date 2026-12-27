@@ -306,10 +306,11 @@ def read_stream(app, http, act):
                 if len(sent) == 1:
                     act(managers[0])
 
+        extra = [(b"x-calavera-access", http.headers["x-calavera-access"].encode())] if "x-calavera-access" in http.headers else []
         await app({
             "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
             "path": "/api/events", "raw_path": b"/api/events", "query_string": b"", "client": ("127.0.0.1", 1), "server": ("localhost", 80),
-            "headers": [(b"host", b"localhost"), (b"cookie", f"{auth_module.COOKIE}={http.cookies.get(auth_module.COOKIE)}".encode())],
+            "headers": [(b"host", b"localhost"), (b"cookie", f"{auth_module.COOKIE}={http.cookies.get(auth_module.COOKIE)}".encode()), *extra],
         }, receive, send)
 
     with pytest.MonkeyPatch.context() as patch:

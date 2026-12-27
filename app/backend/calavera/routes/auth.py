@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ..access import FULL, PUBLIC, RESTRICTED, access
+from ..access import FULL, PUBLIC, RESTRICTED, access, restricted_only
 from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name
 from ..context import Context
 
@@ -53,11 +53,16 @@ def routes(ctx: Context) -> APIRouter:
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, path="/", httponly=True, samesite="strict", secure=secure)
         return response
 
+    async def not_restricted_only(request: Request) -> None:
+        """The first password is not chosen where only restricted access is allowed."""
+        if restricted_only(request):
+            raise HTTPException(404, "No such API endpoint.")
+
     @router.get("/api/auth")
     @access(PUBLIC)
     async def auth_state(request: Request):
         token = request.cookies.get(COOKIE)
-        state = await asyncio.to_thread(auth.state, token)
+        state = await asyncio.to_thread(auth.state, token, restricted_only(request))
         # The name and accent of this Calavera, for the sign-in page and the browser tab.
         settings = get_settings()
         state["name"] = settings.name
@@ -67,7 +72,7 @@ def routes(ctx: Context) -> APIRouter:
             return with_session(request, token, state)
         return state
 
-    @router.post("/api/auth/setup")
+    @router.post("/api/auth/setup", dependencies=[Depends(not_restricted_only)])
     @access(PUBLIC)
     async def auth_setup(request: Request, body: Setup):
         try:
@@ -76,7 +81,7 @@ def routes(ctx: Context) -> APIRouter:
             raise HTTPException(e.status, str(e)) from e
         return with_session(request, token)
 
-    @router.post("/api/auth/setup-code")
+    @router.post("/api/auth/setup-code", dependencies=[Depends(not_restricted_only)])
     @access(PUBLIC)
     async def auth_setup_code(request: Request, body: SetupCode):
         try:
@@ -89,7 +94,8 @@ def routes(ctx: Context) -> APIRouter:
     @access(PUBLIC)
     async def auth_login(request: Request, body: Password):
         try:
-            token = await asyncio.to_thread(auth.login, body.password, client(request), device(request))
+            token = await asyncio.to_thread(
+                auth.login, body.password, client(request), device(request), restricted_only(request))
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
         return with_session(request, token)
