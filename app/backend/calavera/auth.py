@@ -22,6 +22,11 @@ CALAVERA_RESTRICTED_PASSWORD) starts sessions that may search and download
 to their device, nothing else (see access.py). There is one field to sign
 in: which password it was decides. Setting, changing or removing it ends
 every restricted session.
+
+Where a reverse proxy allows restricted access only (access.restricted_only),
+`restricted_only` is passed in here: the main password is then not even
+compared, so the answer to it is that to any wrong one, and full sessions
+do not count.
 """
 from __future__ import annotations
 
@@ -179,7 +184,15 @@ class Auth:
             self.setup_code = f"{raw[:4]}-{raw[4:]}"
             log(f"No password is set yet. Open Calavera and choose one with the setup code {self.setup_code}")
 
-    def state(self, token: str | None) -> dict:
+    def state(self, token: str | None, restricted_only: bool = False) -> dict:
+        if restricted_only:
+            # Always the same but for the session: nothing about the main
+            # password, or whether there is one.
+            session = self.session(token, True) if self.enabled else None
+            return {
+                "enabled": True, "configured": True, "from_env": False,
+                "signed_in": session is not None, "access": session["access"] if session else None,
+            }
         self.announce_setup()
         session = self.session(token) if self.enabled else None
         return {
@@ -266,24 +279,32 @@ class Auth:
         log("A password was set in the UI.")
         return token
 
-    def login(self, password: str, client: str, name: str = "") -> str:
+    def login(self, password: str, client: str, name: str = "", restricted_only: bool = False) -> str:
         """Returns a new session token, with the access that the password
         gives. `name`: what to call the session."""
-        if not self.configured():
+        if not restricted_only and not self.configured():
             raise AuthError("No password is set yet.", 409)
         attempt = self._attempt(client)
         # The main password first: were the two the same, it decides.
-        for key, access, right in (
-            (PASSWORD_KEY, FULL, self._password_matches), (RESTRICTED_KEY, RESTRICTED, self._restricted_matches),
-        ):
+        main = (PASSWORD_KEY, FULL, self._password_matches)
+        second = (RESTRICTED_KEY, RESTRICTED, self._restricted_matches)
+        for key, access, right in (second,) if restricted_only else (main, second):
             stored = self._db.get_kv(key)
             if right(password, stored):
+                if restricted_only and not self._only_restricted(password):
+                    break
                 with self._password_lock:
                     if self._db.get_kv(key) == stored:
                         self._succeeded(client, attempt)
                         return self.new_session(name, access)
                 break
         raise AuthError("Wrong password.", 401)
+
+    def _only_restricted(self, password: str) -> bool:
+        """Whether the right password for restricted access may be used where
+        nothing else is allowed: not with the login off, before there is a
+        main password, or if it is the main password too."""
+        return self.enabled and self.configured() and not self._password_matches(password, self._db.get_kv(PASSWORD_KEY))
 
     def change_password(self, current: str, new: str, token: str | None, client: str) -> None:
         if self.from_env:
@@ -337,13 +358,15 @@ class Auth:
         self._db.prune_sessions(now - SESSION_SECONDS, MAX_SESSIONS)
         return token
 
-    def session(self, token: str | None) -> dict | None:
+    def session(self, token: str | None, restricted_only: bool = False) -> dict | None:
         """The session a token belongs to, or None. Notes that it was used."""
         session = self._db.get_session(*token_keys(token)) if token else None
         now = time.time()
         if not session or now - session["seen_at"] >= SESSION_SECONDS:
             return None
         if session["access"] != FULL and not self.restricted_on():
+            return None
+        if restricted_only and session["access"] != RESTRICTED:
             return None
         if now - session["seen_at"] >= SEEN_EVERY:
             self._db.touch_session(session["id"], now)
