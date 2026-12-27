@@ -421,6 +421,53 @@ What the header does not do:
 - With `LOGIN=off` the name answers nothing: restricted access needs
   Calavera's own login.
 
+#### When the outer proxy is less trusted
+
+The restricted name may be served by a proxy you trust less than your own: a
+rented server, say, that reaches your home through a tunnel. Do not let that
+proxy add the header, as a mistake there would open the normal sign-in. Give
+the proxy at home a port of its own that always adds it, and let the tunnel
+reach only that port:
+
+```
+visitor ── outer proxy ── tunnel ── home proxy :8082 ── Calavera :8080
+                                    adds the header
+```
+
+Caddy at home, with `10.0.0.2` as the outer proxy's address in the tunnel:
+
+```
+{
+	servers :8082 {
+		trusted_proxies static 10.0.0.2
+		trusted_proxies_strict
+	}
+}
+http://:8082 {
+	reverse_proxy 192.168.1.20:8080 {
+		header_up X-Calavera-Access restricted
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+```
+
+- **Open only 8082 to the tunnel.** Not Calavera's port, and not the home
+  proxy's other ports (usually 80 and 443) either: your own name is served
+  there, with the normal sign-in.
+- **Never type the main password on the restricted name.** Calavera refuses
+  it, but the outer proxy can read it. It can read everything else sent
+  there too, including the restricted password; what it can do with that
+  ends at restricted access.
+- `TRUSTED_PROXIES` gets the home proxy's address only, and `ALLOWED_HOSTS`
+  the restricted name. The outer proxy must pass on the original `Host`.
+- Keep `trusted_proxies` limited to that port, so that the outer proxy is not
+  believed anywhere else.
+- Without the `X-Forwarded-For` line, or if the tunnel changes the outer
+  proxy's address, all visitors share one limit on wrong passwords, and
+  Calavera's log does not mention it. To check, enter five wrong passwords
+  on one device: another one, with a different public address, must still
+  be able to sign in.
+
 ### A login in front
 
 Calavera's own login is one household password. A proxy that asks for a
@@ -634,6 +681,12 @@ git checkout vX.Y.Z          # the release you are updating to
 docker compose build
 docker compose up -d
 ```
+
+**Version numbers:** from 0.21.0 on, a patch version (the last number) needs
+nothing but these commands. Whatever changes the Compose files or the
+database, or needs a step by hand, gets a new minor version (0.22.0, not
+0.21.1). If you update automatically, stay with patch versions, and skip the
+update while a download is running.
 
 `.env`, `compose.override.yaml`, the Apple session, the queue, history and
 settings are kept. Then run checks 2 and 5 from
