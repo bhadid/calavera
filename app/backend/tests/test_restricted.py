@@ -100,7 +100,7 @@ def test_what_restricted_access_may_use(app):
     """Spelled out, so that opening one more route is a decision."""
     allowed = {(m, r.path) for r in routes_of(app.router) if access.level_of(r.endpoint) == access.RESTRICTED for m in r.methods}
     assert allowed == {
-        ("POST", "/api/auth/logout"), ("GET", "/api/status"), ("GET", "/api/events"),
+        ("POST", "/api/auth/logout"), ("PUT", "/api/auth/person"), ("GET", "/api/status"), ("GET", "/api/events"),
         ("GET", "/api/jobs"), ("POST", "/api/jobs"), ("GET", "/api/jobs/{job_id}"), ("DELETE", "/api/jobs/{job_id}"),
         ("POST", "/api/jobs/{job_id}/cancel"), ("POST", "/api/jobs/{job_id}/retry"), ("GET", "/api/jobs/{job_id}/download"),
         ("GET", "/api/jobs/{job_id}/files"), ("DELETE", "/api/jobs/{job_id}/files"), ("GET", "/api/jobs/{job_id}/files/{index}"),

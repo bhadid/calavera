@@ -60,6 +60,7 @@ from typing import Any, Callable
 
 from . import amdl, audio, space, urls
 from .access import FULL
+from .auth import label
 from .catalog import Catalog, CatalogError
 from .config import Config
 from .db import Database
@@ -408,7 +409,7 @@ class JobManager:
             "status": "queued",
             "options": options,
             "session_id": session["id"] if session else "",
-            "session_name": session["name"] if session else "",
+            "session_name": label(session) if session else "",
             "restricted": restricted,
             "created_at": time.time(),
         }

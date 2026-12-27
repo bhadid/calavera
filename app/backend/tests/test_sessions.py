@@ -69,7 +69,7 @@ def test_the_list_shows_every_browser_and_no_secrets(tmp_path):
     app = make_app(tmp_path)
     phone, mac = browser(app), browser(app, MAC)
     assert [(s["name"], s["current"]) for s in sessions(mac)] == [("Chrome on Mac", True), ("Safari on iPhone", False)]
-    assert set(sessions(mac)[0]) == {"id", "name", "access", "created_at", "seen_at", "current"}
+    assert set(sessions(mac)[0]) == {"id", "name", "person", "access", "created_at", "seen_at", "current"}
     token = phone.cookies.get(auth_module.COOKIE)
     text = json.dumps(sessions(phone))
     assert token not in text and auth_module.token_key(token) not in text
@@ -110,7 +110,7 @@ def test_renaming_also_renames_on_the_jobs(tmp_path):
     job = http.post("/api/jobs", json={"urls": [SONG]}).json()["added"][0]
     mine = sessions(http)[0]["id"]
     assert (job["session_id"], job["session_name"]) == (mine, "Safari on iPhone")
-    assert http.put(f"/api/auth/sessions/{mine}", json={"name": "  Kitchen\n tablet "}).json() == {"name": "Kitchen tablet"}
+    assert http.put(f"/api/auth/sessions/{mine}", json={"name": "  Kitchen\n tablet "}).json() == {"name": "Kitchen tablet", "person": ""}
     assert sessions(http)[0]["name"] == "Kitchen tablet"
     assert http.get("/api/jobs").json()["jobs"][0]["session_name"] == "Kitchen tablet"
     assert http.get("/api/status").json()["session"] == {"id": mine, "name": "Kitchen tablet", "access": "full"}

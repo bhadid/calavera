@@ -141,6 +141,8 @@ export interface SessionInfo {
   id: string;
   /** "Safari on iPhone", until it is renamed. */
   name: string;
+  /** Whose browser it is, as they said; only with restricted access, empty until then. */
+  person: string;
   access: Access;
   created_at: number;
   seen_at: number;

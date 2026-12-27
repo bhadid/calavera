@@ -6,6 +6,9 @@ import type { SessionInfo } from "../lib/types";
 import { useConfirm } from "./Confirm";
 import { span } from "./tiles";
 
+/** "Anna · Safari on iPhone"; without the person where it is not known. */
+const labelOf = (s: SessionInfo) => [s.person, s.name].filter(Boolean).join(" · ");
+
 /** The browsers signed in to Calavera: rename them, or sign them out. */
 export function Sessions() {
   const { notify } = useStore();
@@ -30,7 +33,7 @@ export function Sessions() {
   };
   const end = async (s: SessionInfo) => {
     const ok = await confirm({
-      title: `Sign out ${s.name}?`,
+      title: `Sign out ${labelOf(s)}?`,
       message:
         s.access === "restricted"
           ? "Its waiting downloads are canceled. It can sign in again with the password for restricted access; to keep someone out, change that as well."
@@ -38,7 +41,7 @@ export function Sessions() {
       action: "Sign out",
       destructive: true,
     });
-    if (ok) await run(() => api.endSession(s.id), `${s.name} is signed out.`);
+    if (ok) await run(() => api.endSession(s.id), `${labelOf(s)} is signed out.`);
   };
   const endOthers = async () => {
     const ok = await confirm({
@@ -64,7 +67,7 @@ export function Sessions() {
         <section className="tile" style={span(2, 4, 6)} aria-label="Signed-in browsers">
           <div>
             {sessions.map((s) => (
-              <SessionRow key={s.id} session={s} onRename={(name) => run(() => api.renameSession(s.id, name), "Renamed.")} onEnd={() => end(s)} />
+              <SessionRow key={s.id} session={s} onRename={(name, person) => run(() => api.renameSession(s.id, name, person), "Renamed.")} onEnd={() => end(s)} />
             ))}
           </div>
         </section>
@@ -73,13 +76,15 @@ export function Sessions() {
   );
 }
 
-function SessionRow({ session, onRename, onEnd }: { session: SessionInfo; onRename: (name: string) => Promise<void>; onEnd: () => void }) {
+function SessionRow({ session, onRename, onEnd }: { session: SessionInfo; onRename: (name: string, person?: string) => Promise<void>; onEnd: () => void }) {
   const [name, setName] = useState<string | null>(null); // while renaming
+  const [person, setPerson] = useState("");
   const [busy, setBusy] = useState(false);
+  const restricted = session.access === "restricted";
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await onRename(name ?? "");
+    await onRename(name ?? "", restricted ? person : undefined);
     setBusy(false);
     setName(null);
   };
@@ -87,9 +92,16 @@ function SessionRow({ session, onRename, onEnd }: { session: SessionInfo; onRena
     return (
       <div className="setting">
         <form className="setting-body form" onSubmit={save}>
+          {restricted && (
+            <div>
+              <label className="field-label" htmlFor={`person-${session.id}`}>Whose browser it is</label>
+              <input id={`person-${session.id}`} className="field-input" value={person} maxLength={40} autoComplete="off"
+                placeholder="Empty: asked on the next visit" onChange={(e) => setPerson(e.target.value)} autoFocus />
+            </div>
+          )}
           <div>
             <label className="field-label" htmlFor={`session-${session.id}`}>Name of this browser</label>
-            <input id={`session-${session.id}`} className="field-input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input id={`session-${session.id}`} className="field-input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus={!restricted} />
           </div>
           <div className="actions">
             <button className="btn btn-filled btn-small" disabled={busy || !name.trim()}>Save</button>
@@ -101,18 +113,18 @@ function SessionRow({ session, onRename, onEnd }: { session: SessionInfo; onRena
   return (
     <div className="setting">
       <div className="setting-text">
-        <strong>{session.name}</strong>
+        <strong>{labelOf(session)}</strong>
         <span>
-          {session.access === "restricted" && "Restricted access · "}
+          {restricted && "Restricted access · "}
           {session.current ? "This browser" : `Last used ${dayAndTime(session.seen_at)}`} · signed in {dayAndTime(session.created_at)}
         </span>
       </div>
       <div className="setting-control">
-        <button className="btn btn-plain btn-small" onClick={() => setName(session.name)} aria-label={`Rename ${session.name}`}>
+        <button className="btn btn-plain btn-small" onClick={() => { setName(session.name); setPerson(session.person); }} aria-label={`Rename ${labelOf(session)}`}>
           Rename
         </button>
         {!session.current && (
-          <button className="btn btn-gray btn-small" onClick={onEnd} aria-label={`Sign out ${session.name}`}>
+          <button className="btn btn-gray btn-small" onClick={onEnd} aria-label={`Sign out ${labelOf(session)}`}>
             Sign out
           </button>
         )}

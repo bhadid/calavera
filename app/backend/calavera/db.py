@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT NOT NULL UNIQUE,
     access     TEXT NOT NULL,
     name       TEXT NOT NULL,
+    person     TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,
     seen_at    REAL NOT NULL
 );
@@ -93,6 +94,9 @@ class Database:
             for name, definition in _ADDED_COLUMNS.items():
                 if name not in columns:
                     self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            # Since 0.21.0: who uses a browser with restricted access.
+            if "person" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(sessions)")}:
+                self._conn.execute("ALTER TABLE sessions ADD COLUMN person TEXT NOT NULL DEFAULT ''")
             # Until 0.19.0 a job without a destination went to the library.
             self._conn.execute(
                 "UPDATE jobs SET options = json_set(options, '$.destination', 'library') "
@@ -206,12 +210,13 @@ class Database:
         with self._lock:
             self._conn.execute("UPDATE sessions SET seen_at = ? WHERE id = ?", (now, session_id))
 
-    def rename_session(self, session_id: str, name: str) -> bool:
-        """Also renames it on the jobs it added."""
+    def rename_session(self, session_id: str, name: str, person: str, label: str) -> bool:
+        """`label`: what the jobs it added say, made from the two."""
         with self._lock:
-            found = self._conn.execute("UPDATE sessions SET name = ? WHERE id = ?", (name, session_id)).rowcount > 0
+            found = self._conn.execute(
+                "UPDATE sessions SET name = ?, person = ? WHERE id = ?", (name, person, session_id)).rowcount > 0
             if found:
-                self._conn.execute("UPDATE jobs SET session_name = ? WHERE session_id = ?", (name, session_id))
+                self._conn.execute("UPDATE jobs SET session_name = ? WHERE session_id = ?", (label, session_id))
         return found
 
     def delete_session(self, session_id: str) -> bool:

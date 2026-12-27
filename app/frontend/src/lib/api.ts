@@ -57,7 +57,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     location.reload();
     throw new ApiError("Sign in again.", 401);
   }
-  if (isSignedOut(response)) {
+  // A wrong password or setup code is a 401 too, with a message of its own.
+  const refused = path.startsWith("/auth/") && data && typeof data.error === "string";
+  if (isSignedOut(response) && !refused) {
     signedOutListener();
     throw new ApiError(SIGNED_OUT, 401);
   }
@@ -103,6 +105,10 @@ export interface AuthState {
   signed_in: boolean;
   /** Of this browser; null when it is not signed in. */
   access: Access | null;
+  /** Restricted access, and not known yet whose browser this is. */
+  ask_name: boolean;
+  /** Opened where a proxy allows restricted access only. */
+  restricted_only: boolean;
   /** This Calavera's name (Settings, Appearance); empty: Calavera. */
   name: string;
   /** The accent colour's hue (Settings, Appearance); null: monochrome. */
@@ -123,6 +129,7 @@ export const api = {
   setUp: (code: string, password: string) => request<unknown>("POST", "/auth/setup", { code, password }),
   checkSetupCode: (code: string) => request<unknown>("POST", "/auth/setup-code", { code }),
   signIn: (password: string) => request<unknown>("POST", "/auth/login", { password }),
+  setPerson: (name: string) => request<unknown>("PUT", "/auth/person", { name }),
   signOut: () => request<unknown>("POST", "/auth/logout"),
   changePassword: (current: string, next: string) => request<unknown>("POST", "/auth/password", { current, new: next }),
 
@@ -131,7 +138,7 @@ export const api = {
   removeRestricted: () => request<RestrictedState>("DELETE", "/auth/restricted"),
 
   sessions: () => request<{ sessions: SessionInfo[] }>("GET", "/auth/sessions").then((r) => r.sessions),
-  renameSession: (id: string, name: string) => request<{ name: string }>("PUT", `/auth/sessions/${id}`, { name }),
+  renameSession: (id: string, name: string, person?: string) => request<unknown>("PUT", `/auth/sessions/${id}`, { name, person }),
   endSession: (id: string) => request<unknown>("DELETE", `/auth/sessions/${id}`),
   /** Sign out every browser but this one. */
   endOtherSessions: () => request<{ ended: number }>("DELETE", "/auth/sessions"),
