@@ -12,4 +12,5 @@ def run(app: FastAPI) -> None:
         port=int(os.environ.get("CALAVERA_PORT", "8080")),
         log_level=os.environ.get("CALAVERA_LOG_LEVEL", "info"),
         access_log=False,
+        proxy_headers=False,  # proxy.py does it, for TRUSTED_PROXIES only
     )

@@ -54,10 +54,14 @@ SESSION_NAME_MAX = 40
 MAX_SESSIONS = 50
 MIN_PASSWORD = 8
 # Wrong passwords or setup codes per client in FAILURE_WINDOW seconds before
-# it has to wait (429). A client is an address: behind a reverse proxy, all
-# browsers together. The setup code has 40 bits; at this rate guessing it
-# takes far longer than anyone waits to set a password.
+# it has to wait (429). A client is an address (proxy.client_key): behind a
+# reverse proxy that is not in TRUSTED_PROXIES, all browsers together. The
+# setup code has 40 bits; at this rate guessing it takes far longer than
+# anyone waits to set a password. Where only restricted access is allowed,
+# attempts count apart, so that nobody there can lock anyone out of the main
+# sign-in; and all clients there together have a limit too.
 MAX_FAILURES = 5
+MAX_FAILURES_RESTRICTED_ONLY = 30
 FAILURE_WINDOW = 300
 # The setup code: no 0/O, 1/I/L, so it can be read off a log and typed.
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -65,8 +69,14 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
 
 
+# Each hash takes 32 MB of memory while it is made. Two at once, or many
+# sign-ins at the same moment could use up what the container may have.
+_HASHING = threading.BoundedSemaphore(2)
+
+
 def hash_password(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
+    with _HASHING:
+        return hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
 
 
 def token_key(token: str) -> str:
@@ -134,7 +144,8 @@ class Auth:
         self._env_password = env_password
         self._env_restricted = env_restricted
         self.setup_code: str | None = None
-        self._failures: dict[str, deque[float]] = {}
+        # By whether only restricted access is allowed there, and client.
+        self._failures: dict[tuple[bool, str], deque[float]] = {}
         self._failures_lock = threading.Lock()
         # Held to change the password, and to start a session with it: one
         # that was checked before a change must not get a session after it.
@@ -205,7 +216,7 @@ class Auth:
         }
 
     # -- failures ------------------------------------------------------------
-    def _attempt(self, client: str) -> float:
+    def _attempt(self, client: str, restricted_only: bool = False) -> float:
         """Count an attempt, or refuse it (429) after too many failed ones.
         It counts before the password is checked, so attempts made at the
         same time cannot slip past; `_succeeded` takes a right one back."""
@@ -217,17 +228,20 @@ class Auth:
                     recent.popleft()
                 if not recent:
                     del self._failures[known]
-            recent = self._failures.setdefault(client, deque())
-            if len(recent) >= MAX_FAILURES:
-                wait = int(FAILURE_WINDOW - (now - recent[0])) + 1
-                raise AuthError(f"Too many attempts. Try again in {wait // 60 + 1} minutes.", 429)
-            recent.append(now)
+            key = (restricted_only, client)
+            mine = self._failures.get(key, ())
+            everyone = sorted(at for k, times in self._failures.items() if k[0] for at in times) if restricted_only else []
+            for times, limit in ((mine, MAX_FAILURES), (everyone, MAX_FAILURES_RESTRICTED_ONLY)):
+                if len(times) >= limit:
+                    wait = int(FAILURE_WINDOW - (now - times[-limit])) + 1
+                    raise AuthError(f"Too many attempts. Try again in {wait // 60 + 1} minutes.", 429)
+            self._failures.setdefault(key, deque()).append(now)
         return now
 
-    def _succeeded(self, client: str, attempt: float) -> None:
+    def _succeeded(self, client: str, attempt: float, restricted_only: bool = False) -> None:
         """Only this attempt no longer counts: the failed ones before it do."""
         with self._failures_lock:
-            recent = self._failures.get(client)
+            recent = self._failures.get((restricted_only, client))
             if recent and attempt in recent:
                 recent.remove(attempt)
 
@@ -284,7 +298,7 @@ class Auth:
         gives. `name`: what to call the session."""
         if not restricted_only and not self.configured():
             raise AuthError("No password is set yet.", 409)
-        attempt = self._attempt(client)
+        attempt = self._attempt(client, restricted_only)
         # The main password first: were the two the same, it decides.
         main = (PASSWORD_KEY, FULL, self._password_matches)
         second = (RESTRICTED_KEY, RESTRICTED, self._restricted_matches)
@@ -295,7 +309,7 @@ class Auth:
                     break
                 with self._password_lock:
                     if self._db.get_kv(key) == stored:
-                        self._succeeded(client, attempt)
+                        self._succeeded(client, attempt, restricted_only)
                         return self.new_session(name, access)
                 break
         raise AuthError("Wrong password.", 401)

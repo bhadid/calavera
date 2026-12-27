@@ -30,6 +30,7 @@ from .context import Context
 from .db import Database
 from .extension import Library
 from .jobs import JobManager
+from .proxy import ProxyHeaders
 from .routes import auth as auth_routes
 from .routes import catalog as catalog_routes
 from .routes import jobs as job_routes
@@ -172,6 +173,9 @@ def create_app(config: Config | None = None, library: Library | None = None) -> 
         if not (docs and request.url.path.startswith("/api/docs")):
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return response
+
+    # Added last, so it runs first.
+    app.add_middleware(ProxyHeaders, trusted=config.trusted_proxies)
 
     # -- routes --------------------------------------------------------------------
     if library:
