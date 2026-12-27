@@ -151,7 +151,8 @@ def test_signed_out_it_says_nothing_about_the_install(tmp_path):
         assert http.get("/api/health").json() == {"status": "ok"}
         seen.append(http.get("/api/auth").json())
     assert seen[0] == {
-        "enabled": True, "configured": True, "from_env": False, "signed_in": False, "access": None, "name": "", "accent": None,
+        "enabled": True, "configured": True, "from_env": False, "signed_in": False, "access": None, "ask_name": False, "restricted_only": True,
+        "name": "", "accent": None,
     }
     assert seen[0] == seen[1] == seen[2]
 

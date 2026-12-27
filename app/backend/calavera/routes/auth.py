@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ..access import FULL, PUBLIC, RESTRICTED, access, restricted_only
-from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name
+from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name, label
 from ..context import Context
 from ..proxy import client_key
 
@@ -35,6 +35,11 @@ class ChosenPassword(BaseModel):
 
 
 class SessionName(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    person: str | None = Field(default=None, max_length=200)
+
+
+class Person(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 
 
@@ -110,6 +115,17 @@ def routes(ctx: Context) -> APIRouter:
         response.delete_cookie(COOKIE, path="/")
         return response
 
+    @router.put("/api/auth/person")
+    @access(RESTRICTED)
+    async def set_person(request: Request, body: Person):
+        """Whose browser this is: asked once, with restricted access only."""
+        try:
+            session = auth.set_person(request.cookies.get(COOKIE), body.name)
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+        jobs.session_renamed(session["id"], label(session))
+        return {"name": session["person"]}
+
     @router.post("/api/auth/password")
     @access(FULL)
     async def auth_password(request: Request, body: NewPassword):
@@ -157,11 +173,11 @@ def routes(ctx: Context) -> APIRouter:
     @access(FULL)
     async def rename_session(session_id: str, body: SessionName):
         try:
-            name = auth.rename_session(session_id, body.name)
+            session = auth.rename_session(session_id, body.name, body.person)
         except AuthError as e:
             raise HTTPException(e.status, str(e)) from e
-        jobs.session_renamed(session_id, name)
-        return {"name": name}
+        jobs.session_renamed(session_id, label(session))
+        return {"name": session["name"], "person": session["person"]}
 
     @router.delete("/api/auth/sessions/{session_id}")
     @access(FULL)

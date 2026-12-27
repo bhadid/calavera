@@ -5,6 +5,7 @@ import { setAccess } from "../lib/access";
 import { setInstanceName, useInstanceName } from "../lib/name";
 import { Backdrop } from "./Backdrop";
 import { DotsLogo } from "./DotsLogo";
+import { Icon } from "./Icon";
 import { PasswordField } from "./PasswordField";
 
 const MIN_PASSWORD = 8;
@@ -18,6 +19,7 @@ const CODE_CHAR = "[A-HJ-NP-Z2-9]";
  * logo over the drifting skulls and one field. Until the browser is signed
  * in, only this renders, so the app makes no requests that would be refused.
  * The first time it asks for the setup code from the log, then a password.
+ * A browser with restricted access is also asked, once, whose it is.
  */
 export function Gate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState | null>(null);
@@ -42,7 +44,7 @@ export function Gate({ children }: { children: ReactNode }) {
       setTyping(field instanceof HTMLInputElement && field.closest(".gate") !== null && field.value !== "");
     });
 
-  if (state?.signed_in) return <>{children}</>;
+  if (state?.signed_in && !state.ask_name) return <>{children}</>;
   return (
     <main className="gate" onFocus={noteTyping} onBlur={noteTyping} onInput={noteTyping}>
       <Backdrop active={!typing} />
@@ -55,8 +57,10 @@ export function Gate({ children }: { children: ReactNode }) {
           </>
         ) : !state ? (
           <h1>{name}</h1>
+        ) : state.ask_name ? (
+          <WhoAreYou onDone={() => setState({ ...state, ask_name: false })} />
         ) : state.configured ? (
-          <SignIn />
+          <SignIn restrictedOnly={state.restricted_only} />
         ) : (
           <SetUp />
         )}
@@ -113,7 +117,7 @@ function Command({ text }: { text: string }) {
   );
 }
 
-function SignIn() {
+function SignIn({ restrictedOnly }: { restrictedOnly: boolean }) {
   const [password, setPassword] = useState("");
   const [forgot, setForgot] = useState(false);
   const { error, busy, submit } = useSubmit(() => api.signIn(password), () => location.reload());
@@ -127,7 +131,9 @@ function SignIn() {
       <PasswordField id="gate-password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus
         label="Password" placeholder="Password" round go="Sign in" canGo={!busy && password.length > 0} />
       {error && <p className="gate-error" role="alert">{error}</p>}
-      {forgot ? (
+      {forgot && restrictedOnly ? (
+        <p className="gate-note" role="status">Ask whoever runs this server.</p>
+      ) : forgot ? (
         <>
           <p className="gate-note">To choose a new password, run this on the server, then reload:</p>
           <Command text={RESET} />
@@ -135,6 +141,28 @@ function SignIn() {
       ) : (
         <button type="button" className="btn btn-plain btn-small" onClick={() => setForgot(true)}>Forgot it?</button>
       )}
+    </form>
+  );
+}
+
+/** Everyone with restricted access has the same password, and often the same
+ *  phone: this tells their browsers apart in the list with full access. */
+function WhoAreYou({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState("");
+  const { error, busy, submit } = useSubmit(() => api.setPerson(name), onDone);
+  return (
+    <form className="gate-form" onSubmit={submit}>
+      <h1>What’s your name?</h1>
+      <p className="gate-note" id="gate-person-note">Shown to whoever runs this server.</p>
+      <div className="field-pw has-go round">
+        <input id="gate-person" className="field-input" type="text" autoComplete="given-name" autoCapitalize="words" spellCheck={false}
+          placeholder="Your name" aria-label="Your name" aria-describedby="gate-person-note" maxLength={40}
+          value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
+        <button type="submit" className="field-go" aria-label="Continue" disabled={busy || !name.trim()}>
+          <Icon name="arrow" size={18} weight={2.4} />
+        </button>
+      </div>
+      {error && <p className="gate-error" role="alert">{error}</p>}
     </form>
   );
 }

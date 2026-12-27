@@ -27,6 +27,10 @@ Where a reverse proxy allows restricted access only (access.restricted_only),
 `restricted_only` is passed in here: the main password is then not even
 compared, so the answer to it is that to any wrong one, and full sessions
 do not count.
+
+A browser with restricted access is asked once whose it is (`person`), as
+everyone there shares a password and many have the same phone. That is a
+label for whoever has full access, not proof of anything.
 """
 from __future__ import annotations
 
@@ -125,6 +129,15 @@ def device_name(user_agent: str) -> str:
     return " on ".join(filter(None, (browser, system))) or "Unknown browser"
 
 
+def _tidy_name(name: str) -> str:
+    return tidy_line(name)[:SESSION_NAME_MAX].strip()
+
+
+def label(session: dict) -> str:
+    """What a session is called in lists and on its jobs: "Anna · Safari on iPhone"."""
+    return " · ".join(filter(None, (session.get("person"), session["name"])))
+
+
 def log(message: str) -> None:
     print(f"calavera: {message}", file=sys.stderr, flush=True)
 
@@ -203,6 +216,7 @@ class Auth:
             return {
                 "enabled": True, "configured": True, "from_env": False,
                 "signed_in": session is not None, "access": session["access"] if session else None,
+                "ask_name": self._ask_name(session), "restricted_only": True,
             }
         self.announce_setup()
         session = self.session(token) if self.enabled else None
@@ -213,7 +227,14 @@ class Auth:
             "signed_in": not self.enabled or session is not None,
             # Of this browser; null when it is not signed in.
             "access": FULL if not self.enabled else session["access"] if session else None,
+            "ask_name": self._ask_name(session),
+            "restricted_only": False,
         }
+
+    @staticmethod
+    def _ask_name(session: dict | None) -> bool:
+        """Whether to ask whose browser this is."""
+        return session is not None and session["access"] == RESTRICTED and not session["person"]
 
     # -- failures ------------------------------------------------------------
     def _attempt(self, client: str, restricted_only: bool = False) -> float:
@@ -395,19 +416,35 @@ class Auth:
         mine = self._id_of(token)
         now = time.time()
         found = [
-            {**{k: s[k] for k in ("id", "name", "access", "created_at", "seen_at")}, "current": s["id"] == mine}
+            {**{k: s[k] for k in ("id", "name", "person", "access", "created_at", "seen_at")}, "current": s["id"] == mine}
             for s in self._db.list_sessions() if now - s["seen_at"] < SESSION_SECONDS
         ]
         return sorted(found, key=lambda s: not s["current"])
 
-    def rename_session(self, session_id: str, name: str) -> str:
-        """Returns the name as it was kept."""
-        name = tidy_line(name)[:SESSION_NAME_MAX].strip()
+    def rename_session(self, session_id: str, name: str, person: str | None = None) -> dict:
+        """Returns the session as it is now. `person`: whose browser it is,
+        for restricted access only; None leaves it, empty asks there again."""
+        name = _tidy_name(name)
         if not name:
             raise AuthError("Enter a name.", 422)
-        if not self._db.rename_session(session_id, name):
+        session = next((s for s in self._db.list_sessions() if s["id"] == session_id), None)
+        if session:
+            session["name"] = name
+            if person is not None and session["access"] == RESTRICTED:
+                session["person"] = _tidy_name(person)
+        if not session or not self._db.rename_session(session_id, name, session["person"], label(session)):
             raise AuthError("That browser is no longer signed in.", 404)
-        return name
+        return session
+
+    def set_person(self, token: str | None, person: str) -> dict:
+        """A browser with restricted access says whose it is, once; after
+        that only full access can change it."""
+        session = self.session(token)
+        if not self._ask_name(session):
+            raise AuthError("This browser has a name already.", 409)
+        if not _tidy_name(person):
+            raise AuthError("Enter your name.", 422)
+        return self.rename_session(session["id"], session["name"], person)
 
     def end_session_by_id(self, session_id: str) -> None:
         if not self._db.delete_session(session_id):
