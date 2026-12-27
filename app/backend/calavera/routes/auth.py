@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from ..access import FULL, PUBLIC, RESTRICTED, access, restricted_only
 from ..auth import COOKIE, SESSION_SECONDS, AuthError, device_name
 from ..context import Context
+from ..proxy import client_key
 
 
 class Password(BaseModel):
@@ -42,7 +43,7 @@ def routes(ctx: Context) -> APIRouter:
     auth, jobs, get_settings = ctx.auth, ctx.jobs, ctx.get_settings
 
     def client(request: Request) -> str:
-        return request.client.host if request.client else "?"
+        return client_key(request.client.host if request.client else None)
 
     def device(request: Request) -> str:
         return device_name(request.headers.get("user-agent", ""))

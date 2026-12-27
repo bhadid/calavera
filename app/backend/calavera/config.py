@@ -43,6 +43,25 @@ def is_ip(host: str) -> bool:
     return True
 
 
+class ConfigError(Exception):
+    """A setting that Calavera must not start with."""
+
+
+def proxies(value: str) -> tuple[str, ...]:
+    """The addresses and networks in TRUSTED_PROXIES. A mistake stops the
+    start: quietly trusting nobody, or everybody, would go unnoticed."""
+    found = []
+    for entry in filter(None, map(str.strip, value.split(","))):
+        try:
+            network = ipaddress.ip_network(entry)
+        except ValueError as e:
+            raise ConfigError(f"TRUSTED_PROXIES: {entry!r} is not an IP address or network, such as 192.168.1.5 or 172.20.0.0/16 ({e}).") from e
+        if network.prefixlen == 0:
+            raise ConfigError(f"TRUSTED_PROXIES: {entry} is every address there is. Name only your reverse proxy.")
+        found.append(str(network))
+    return tuple(found)
+
+
 @dataclass(frozen=True)
 class Config:
     # The database. None: in memory only, gone after a restart
@@ -64,6 +83,8 @@ class Config:
     password: str = ""          # from the environment; empty: chosen in the UI
     # The second password, for restricted access. Empty: set in the UI, or none.
     restricted_password: str = ""
+    # Reverse proxies whose X-Forwarded-For is believed (proxy.py).
+    trusted_proxies: tuple[str, ...] = ()
 
     @property
     def db_path(self) -> Path | None:
@@ -86,4 +107,5 @@ def load() -> Config:
         login=env("CALAVERA_LOGIN", "on").strip().lower() not in ("off", "0", "false", "no"),
         password=env("CALAVERA_PASSWORD", ""),
         restricted_password=env("CALAVERA_RESTRICTED_PASSWORD", ""),
+        trusted_proxies=proxies(env("CALAVERA_TRUSTED_PROXIES", "")),
     )

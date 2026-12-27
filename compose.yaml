@@ -105,6 +105,9 @@ services:
       # Optional: a second password that allows search and downloads to the
       # device only. Usually set on the Account page instead.
       CALAVERA_RESTRICTED_PASSWORD: ${RESTRICTED_PASSWORD:-}
+      # Reverse proxies whose X-Forwarded-For is believed, for the limit on
+      # wrong passwords. Default: none.
+      CALAVERA_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # /library when LIBRARY_PATH is set, else empty: no library. Set without
       # compose.library.yaml, which mounts it, the app refuses to start
       # rather than quietly run without the library.

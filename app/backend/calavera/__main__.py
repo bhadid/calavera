@@ -14,7 +14,7 @@ from fastapi import FastAPI
 
 from . import auth
 from .api import create_app
-from .config import load
+from .config import ConfigError, load
 from .db import Database
 from .server import run
 
@@ -64,10 +64,10 @@ def command(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        sys.exit(command(sys.argv[1:]))
     try:
+        if len(sys.argv) > 1:
+            sys.exit(command(sys.argv[1:]))
         app = build_app()
-    except LibraryMissing as e:
+    except (ConfigError, LibraryMissing) as e:
         sys.exit(f"Calavera cannot start: {e}")
     run(app)
