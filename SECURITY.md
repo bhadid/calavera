@@ -27,6 +27,14 @@ and described in the [README](README.md) and in
   the limits below, and learns that Calavera runs here, its version, its name
   and whether downloads work. All who use it share that password; it is meant
   for a household, not for strangers.
+- A reverse proxy can limit a host name to restricted access
+  (`X-Calavera-Access`, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#restricted-access-only)).
+  That limits the name, not the network: whoever can open Calavera's port
+  directly, or a name without the header, gets the normal sign-in page.
+  Someone who can open the port could also use up that name's attempts and
+  so pause new sign-ins there.
+- The name that a browser with restricted access gives itself is a label, not
+  proof of who uses it.
 - Neither password is meant to face the internet: keep Calavera on your own
   network, or behind a reverse proxy with HTTPS.
 - The web UI is served over plain HTTP, so on a network you do not trust
@@ -56,6 +64,10 @@ Worth reporting, for example:
   server, the library or what is in it, the list of sessions, or a job that
   another session added; getting a file into the library; getting past the
   limits on waiting downloads; or a restricted session with full access;
+- in a request with `X-Calavera-Access`: full access, or a different answer
+  to the main password than to any wrong one;
+- getting past the limit on wrong passwords with a made-up `X-Forwarded-For`,
+  from an address that is not in `TRUSTED_PROXIES` or through a proxy that is;
 - the Apple ID password or the session ending up in a log, a file or an API
   response;
 - reaching the wrapper's ports from anywhere but the app container with

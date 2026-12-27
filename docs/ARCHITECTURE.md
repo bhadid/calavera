@@ -61,6 +61,7 @@ app/
       extension.py        what the core asks of the library (a Protocol)
       access.py           who may use a route: full or restricted access
       api.py              puts the app together: request guard, errors, static files
+      proxy.py            the visitor's address behind a trusted reverse proxy
       context.py          the app's parts, handed to the routes
       responses.py        sending files to the browser
       routes/             the API's routes: auth, jobs (queue, downloads, events),
@@ -437,7 +438,8 @@ to it.
   Without a session every `/api` route but `PUBLIC_API` (health, the
   sign-in) answers 401 with `"login": true`; the page itself is public. The
   event stream ends when its session does. Wrong passwords and codes are
-  limited per client (5 in 5 minutes). `CALAVERA_LOGIN=off` drops all this
+  limited per client (5 in 5 minutes), and at most two passwords are hashed
+  at once, as each takes 32 MB. `CALAVERA_LOGIN=off` drops all this
   for a login proxy in front ([DEPLOYMENT.md](DEPLOYMENT.md#a-login-in-front)).
 - Each session is a row of the `sessions` table with an id of its own; the
   Account page lists, renames and ends sessions by it, and jobs keep it with
@@ -456,10 +458,24 @@ to it.
 - Restricted sessions are stored under another hash of their token than full
   ones. Calavera 0.19 has the same table but only knows full access; after
   going back to it, these tokens fit nothing.
+- A browser with restricted access says once whose it is (`sessions.person`,
+  apart from the browser's name). It is a label for whoever has full access
+  and decides nothing.
+- A request with the header `X-Calavera-Access` never gets more than
+  restricted access (`access.restricted_only`), whatever the header's value.
+  A reverse proxy adds it to limit a host name. It is decided in
+  `ctx.session()`, which has no full session for such a request, so
+  everything built on it follows. The main password is not even compared
+  there, setup answers 404, and with `CALAVERA_LOGIN=off` nothing answers. The
+  header only ever takes access away, so it needs no trust; a header that
+  gives access must never be added this way.
 - Behind a reverse proxy all browsers share one address, and with it the
-  limit on wrong passwords. Calavera does not trust `X-Forwarded-For` for
-  this, as anyone could make one up. Browsers already signed in are not
-  affected. An attempt counts before the password is checked, and a right
+  limit on wrong passwords, unless the proxy is in
+  `CALAVERA_TRUSTED_PROXIES`: only then is its `X-Forwarded-For` believed,
+  read from the right (`proxy.py`). IPv6 addresses count per /64. Requests
+  with `X-Calavera-Access` are counted apart, and all of them together have a
+  limit of 30, so nobody there locks anyone out of the main sign-in. Browsers
+  already signed in are not affected. An attempt counts before the password is checked, and a right
   password does not clear the wrong ones before it.
 - The frontend's `Gate` (`components/Gate.tsx`) renders the sign-in or setup
   page until the browser is signed in; a 401 with `"login"` reloads into it.

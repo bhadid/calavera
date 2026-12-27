@@ -24,7 +24,8 @@ as FLAC: into your own music library, or straight to your phone or laptop.
   the Subsonic API.
 - **Restricted access for the household:** an optional second password that
   allows search and downloads to the device, and keeps your library, settings
-  and Apple account out of reach.
+  and Apple account out of reach; if you like, on
+  [a host name of its own](docs/DEPLOYMENT.md#restricted-access-only).
 - **A queue that survives restarts**, with live progress and a log per job.
 - Light and dark appearances, a phone layout, and each album in its cover's
   colours.
@@ -54,7 +55,7 @@ You need Linux on x86-64 (not ARM; see the
 1.5 GB for the images.
 
 ```bash
-git clone --branch v0.20.3 https://github.com/bhadid/calavera.git
+git clone --branch v0.21.0 https://github.com/bhadid/calavera.git
 cd calavera
 docker compose up -d --build
 docker compose logs app | grep "setup code"

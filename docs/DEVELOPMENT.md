@@ -144,7 +144,7 @@ scripts from a CDN, so its page cannot carry the Content-Security-Policy.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/health` | Liveness. |
+| `GET /api/health` | Liveness, and the version (left out for a request with `X-Calavera-Access`). |
 | `GET /api/status` | Wrapper, library and staging state, with each disk's `free_bytes` and `total_bytes`; `staging.kept_bytes` and `kept_jobs` count the files of finished jobs other than device downloads. |
 | `GET /api/catalog/storefronts` | Apple's stores by name, each with `default_language` and the `languages` it offers; kept for a day. |
 | `GET /api/jobs` · `POST /api/jobs` | List jobs · queue links: `{"urls": [...]}`, or `{"items": [{"url": ..., "track_ids": [...]}]}` for chosen songs of an album. |
