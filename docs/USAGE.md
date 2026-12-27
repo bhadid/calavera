@@ -54,6 +54,11 @@ the same page, in the same field; the password decides.
 - One browser can have 10 downloads waiting, all of them together 20. Their
   files may take a quarter of the staging disk; a single large album may take
   more when it is the only one.
+- Each browser is asked once for a name. *Signed-in browsers* and the Queue
+  then say *Anna · Safari on iPhone*. It is what they typed, not proof of who
+  it is. *Rename* changes it; emptied, it is asked for again.
+- To give them an address where the main password does not work at all, see
+  [Restricted access only](DEPLOYMENT.md#restricted-access-only).
 - They sign out at the bottom of the sidebar, or in the tab bar on a phone.
   Signing such a browser out, there or from the list, cancels its waiting
   downloads. One that runs already finishes, and its files are deleted as

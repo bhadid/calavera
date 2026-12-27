@@ -215,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.20.3 https://github.com/bhadid/calavera.git
+git clone --branch v0.21.0 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -230,6 +230,7 @@ uncomment what you need:
 | `BIND_ADDRESS` | Address the UI is published on: the host's LAN IP, or `127.0.0.1` behind a reverse proxy on this host. Default: every address. |
 | `WEB_PORT` | Port of the UI. Default `8080`. |
 | `ALLOWED_HOSTS` | Host names the UI is opened by, comma-separated: a local DNS name, or the reverse proxy's host name. Requests for any other name are refused (protection against DNS rebinding). IP addresses and `localhost` are always accepted. |
+| `TRUSTED_PROXIES` | Optional: the IP address of your reverse proxy, or its network, comma-separated if there are several. Wrong passwords then count for each visitor instead of for everyone behind the proxy; see [Behind a reverse proxy](#3-behind-a-reverse-proxy). A mistake in it stops the app. |
 | `APP_PASSWORD` | The login password, instead of choosing it in the UI. Needed with [Keeping nothing](#keeping-nothing), which forgets a chosen one at every restart. |
 | `RESTRICTED_PASSWORD` | Optional: the password for [restricted access](USAGE.md#restricted-access), instead of setting it under *Account*. Must differ from the main one. Changing or removing it signs out whoever used it. |
 | `LOGIN` | `off`: no login of Calavera's own, for an install behind a [login proxy](#a-login-in-front). |
@@ -249,7 +250,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.20.3:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.21.0:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options
@@ -263,6 +264,7 @@ becomes:
 |---|---|
 | `BIND_ADDRESS`, `WEB_PORT` | app: published as `BIND_ADDRESS:WEB_PORT:8080`; `BIND_ADDRESS` is also added to `CALAVERA_ALLOWED_HOSTS` |
 | `ALLOWED_HOSTS` | app: `CALAVERA_ALLOWED_HOSTS` (comma-separated) |
+| `TRUSTED_PROXIES` | app: `CALAVERA_TRUSTED_PROXIES` (comma-separated) |
 | `RESTRICTED_PASSWORD` | app: `CALAVERA_RESTRICTED_PASSWORD` |
 | `LOGIN` | app: `CALAVERA_LOGIN` (`on` or `off`) |
 | `APP_PASSWORD` | app: `CALAVERA_PASSWORD` |
@@ -348,6 +350,76 @@ networks:
 
 Set `BIND_ADDRESS` to `127.0.0.1` if nothing should reach the UI except
 through that network.
+
+**Whose wrong passwords count.** After five wrong passwords in five minutes
+a visitor has to wait. Behind a proxy everyone has the proxy's address, so
+they all wait together. To count each visitor alone, put the proxy's address
+into `TRUSTED_PROXIES`:
+
+- Not sure which address? After the first request through the proxy, the
+  app's log names it (`docker compose logs app | grep TRUSTED_PROXIES`).
+- Name only the proxy, never your whole LAN: whoever is listed can claim to
+  be any address. If the log names the gateway of Calavera's Docker network
+  (`172.x.0.1`), visitors who come without the proxy may have that address
+  too; a shared Docker network (above) avoids this.
+- The proxy must send `X-Forwarded-For`. Caddy does; for nginx see the
+  example under [Restricted access only](#restricted-access-only).
+
+### Restricted access only
+
+With [restricted access](USAGE.md#restricted-access) set up, people can use
+the same address as you, and the password decides what they get. To give them
+an address of their own where full access does not exist, let the proxy add
+the header `X-Calavera-Access` to that host name:
+
+```
+calavera.home.example {
+	reverse_proxy 192.168.1.20:8080
+}
+music.home.example {
+	reverse_proxy 192.168.1.20:8080 {
+		header_up X-Calavera-Access restricted
+	}
+}
+```
+
+nginx, in the `server` block of that name:
+
+```nginx
+location / {
+    proxy_pass http://192.168.1.20:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Calavera-Access restricted;
+    proxy_read_timeout 1h;
+}
+```
+
+Both names go into `ALLOWED_HOSTS`. On the second one the main password is a
+wrong password, browsers signed in with full access are not signed in, and
+the first password cannot be chosen. Thirty wrong passwords in five minutes,
+from everyone there together, pause signing in on that name only; your own
+sign-in is not affected.
+
+**Check it** after setting it up, and after changes to the proxy:
+
+```bash
+curl -s https://music.home.example/api/health
+```
+
+must answer `{"status":"ok"}` without a version. With a version, the header
+is missing and the name offers the normal sign-in.
+
+What the header does not do:
+
+- It limits the host name, not the network. Whoever can open port 8080
+  directly, or the other name, still gets the normal sign-in page. To prevent
+  that, filter the port as described above, and the other name in the proxy.
+- The header only takes access away. Any value counts, and a visitor who
+  sends it gains nothing. But someone who can open the port directly could
+  use up the thirty attempts, and so pause new sign-ins on that name.
+- With `LOGIN=off` the name answers nothing: restricted access needs
+  Calavera's own login.
 
 ### A login in front
 
@@ -571,6 +643,24 @@ settings are kept. Then run checks 2 and 5 from
 `docker tag calavera-app:rollback calavera-app:local` (and the same for
 `wrapper`) and `docker compose up -d`. Or simply build the previous tag
 again.
+
+### Upgrading to 0.21.0
+
+Nothing to do. New, and only if you want it:
+
+- A host name with [restricted access only](#restricted-access-only), by one
+  line in your reverse proxy.
+- `TRUSTED_PROXIES`, so that wrong passwords [count for each
+  visitor](#3-behind-a-reverse-proxy) behind a proxy. With a compose file of
+  your own, add `CALAVERA_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` to the app's
+  environment to use it.
+
+Browsers with restricted access are asked once for a name, also those that
+are signed in already.
+
+**Going back to 0.20.3:** it does not know the header, so the main password
+works on the restricted host name again. Take that name out of the proxy
+first.
 
 ### Upgrading to 0.20.3
 
@@ -826,7 +916,8 @@ with a sign-in yet.
 | Symptom | Look at |
 |---|---|
 | No setup code in `docker compose logs app` | A password is already set: sign in, or reset it with `docker compose exec app python -m calavera reset-password`. With `APP_PASSWORD` set there is no setup. |
-| *Too many attempts* | Five wrong passwords or setup codes in five minutes; wait, then try again. Behind a reverse proxy, all browsers share this limit. |
+| *Too many attempts* | Five wrong passwords or setup codes in five minutes; wait, then try again. Behind a reverse proxy, all browsers share this limit until its address is in [`TRUSTED_PROXIES`](#3-behind-a-reverse-proxy). Browsers already signed in are not affected. |
+| *Calavera cannot start: TRUSTED_PROXIES …* | The setting takes IP addresses and networks only, such as `192.168.1.5` or `172.20.0.0/16`; no names, and not `*`. |
 | After an upgrade to 0.14.0 the queue is empty | `DATA_PATH=./data` is missing in `.env`; see [Upgrading to 0.14.0](#upgrading-to-0140). |
 | A page says *Calavera does not answer to the host name …* (421) | Add that name to `ALLOWED_HOSTS` in `.env`, then `docker compose up -d`. |
 | *Cross-site request refused* (403) on every change | The reverse proxy changes the `Host` header; pass the original on. |
