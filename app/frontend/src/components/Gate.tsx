@@ -35,19 +35,19 @@ export function Gate({ children }: { children: ReactNode }) {
     }, (e) => setFailed(e instanceof ApiError ? e.message : "The server could not be reached."));
   }, []);
 
-  // The skulls stop while something is typed in a field here (the
-  // password, the setup code), and drift again once it is left or emptied.
-  const [typing, setTyping] = useState(false);
-  const noteTyping = () =>
+  // The skulls stop while a field here is selected (the password, the setup
+  // code, the name), and drift again once it is left.
+  const [inField, setInField] = useState(false);
+  const noteFocus = () =>
     requestAnimationFrame(() => {
       const field = document.activeElement;
-      setTyping(field instanceof HTMLInputElement && field.closest(".gate") !== null && field.value !== "");
+      setInField(field instanceof HTMLInputElement && field.closest(".gate") !== null);
     });
 
   if (state?.signed_in && !state.ask_name) return <>{children}</>;
   return (
-    <main className="gate" onFocus={noteTyping} onBlur={noteTyping} onInput={noteTyping}>
-      <Backdrop active={!typing} />
+    <main className="gate" onFocus={noteFocus} onBlur={noteFocus}>
+      <Backdrop active={!inField} />
       <div className="gate-body">
         <DotsLogo size={112} />
         {failed ? (
@@ -153,10 +153,9 @@ function WhoAreYou({ onDone }: { onDone: () => void }) {
   return (
     <form className="gate-form" onSubmit={submit}>
       <h1>What’s your name?</h1>
-      <p className="gate-note" id="gate-person-note">Shown to whoever runs this server.</p>
       <div className="field-pw has-go round">
         <input id="gate-person" className="field-input" type="text" autoComplete="given-name" autoCapitalize="words" spellCheck={false}
-          placeholder="Your name" aria-label="Your name" aria-describedby="gate-person-note" maxLength={40}
+          placeholder="Your name" aria-label="Your name" maxLength={40}
           value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
         <button type="submit" className="field-go" aria-label="Continue" disabled={busy || !name.trim()}>
           <Icon name="arrow" size={18} weight={2.4} />
