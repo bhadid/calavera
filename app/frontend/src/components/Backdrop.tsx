@@ -7,7 +7,7 @@ import { useMovingBackdrop } from "../lib/backdrop";
 // ones (small, faint, slow). Each layer is one repeating image, moved by a
 // CSS transform, so it costs no JavaScript while it runs. The drift runs
 // only while the page asks for it (`active`: the queue is working, or the
-// sign-in page is not being typed in) and the background is not set to
+// sign-in page has no field selected) and the background is not set to
 // still under Settings → Appearance. It never stops or starts abruptly: the
 // layers slow down where they are, or speed up from there (RAMP_MS). With
 // reduced motion there is no animation at all (styles.css).
