@@ -16,8 +16,10 @@ from .naming import folder_name, stem_key
 
 
 def track_file_stem(track: dict) -> str:
-    """The file name (without extension) the downloader gives a track."""
-    return f"{track['track_number']:02d}. {folder_name(track['name'])}"
+    """The file name (without extension) the downloader gives a track of an
+    album. It numbers by the position on the whole album, not on the disc:
+    the first song of disc 2 comes after the last one of disc 1."""
+    return f"{track['position']:02d}. {folder_name(track['name'])}"
 
 
 @dataclass

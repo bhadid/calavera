@@ -215,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.21.1 https://github.com/bhadid/calavera.git
+git clone --branch v0.21.2 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -250,7 +250,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.21.1:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.21.2:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options

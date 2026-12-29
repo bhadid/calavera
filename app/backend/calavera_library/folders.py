@@ -86,22 +86,43 @@ def album_path(library: Path, artist: str, album: str) -> str:
     return f"{artist_entry}/{folder_name(album)}"
 
 
+def audio_files(folder: Path) -> list[str]:
+    """Names of the audio files in an album folder, sorted."""
+    try:
+        return sorted(e for e in os.listdir(folder) if os.path.splitext(e)[1].lower() in AUDIO_EXTS)
+    except OSError:
+        return []
+
+
 def track_keys(folder: Path) -> set[str]:
     """Keys of the audio files already in an album folder."""
-    try:
-        return {track_key(e) for e in os.listdir(folder) if os.path.splitext(e)[1].lower() in AUDIO_EXTS}
-    except OSError:
-        return set()
+    return {track_key(e) for e in audio_files(folder)}
+
+
+def find_song(folder: Path, files: list[str], song: dict) -> str | None:
+    """Which of `files` (see audio_files) in an album folder is `song`, or None.
+
+    For a song looked up without its album. Files are numbered by position on
+    the whole album, and Apple gives such a song only its number on its disc.
+    On disc 1 the two are the same, so the name settles it; otherwise a file
+    with the song's title has to carry its disc and track number in the tags.
+    Only reads."""
+    title = _norm(folder_name(song["name"]))
+    disc, number = song.get("disc_number", 1), song["track_number"]
+    titled = []
+    for name in files:
+        prefix, dot, rest = track_key(name).partition(". ")
+        if dot and prefix.isdecimal() and rest == title:
+            if disc == 1 and int(prefix) == number:
+                return name
+            titled.append(name)
+    return next((name for name in titled if audio.read_numbers(folder / name) == (disc, number)), None)
 
 
 def folder_barcode(folder: Path) -> str | None:
     """The barcode in the tags of an album folder's files, from the first
     of its first few audio files that has one, or None. Only reads."""
-    try:
-        names = sorted(e for e in os.listdir(folder) if os.path.splitext(e)[1].lower() in AUDIO_EXTS)
-    except OSError:
-        return None
-    for name in names[:3]:
+    for name in audio_files(folder)[:3]:
         code = audio.read_barcode(folder / name)
         if code:
             return code

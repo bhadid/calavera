@@ -263,7 +263,9 @@ class Catalog:
             raise NotInCatalog("Album not found.")
         album = _album(items[0])
         tracks = ((items[0].get("relationships") or {}).get("tracks") or {}).get("data") or []
-        album["tracks"] = [_song(t) for t in tracks if t.get("type") == "songs"]
+        # `position`: the place among everything on the album, over all discs
+        # and counting music videos. The downloader numbers its files by it.
+        album["tracks"] = [{**_song(t), "position": n} for n, t in enumerate(tracks, 1) if t.get("type") == "songs"]
         # Kept for album_quality, so that it needs no second catalogue request.
         self._streams.pop((storefront, album_id), None)
         self._streams[(storefront, album_id)] = (_stream_url(album, tracks), "hi-res-lossless" in album["traits"])

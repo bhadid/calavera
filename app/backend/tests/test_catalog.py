@@ -357,3 +357,14 @@ def test_stores_come_by_name_with_their_default_language_first_page_by_page():
     assert [s["name"] for s in result] == ["Austria", "Germany", "United States"]
     assert result[1] == {"id": "de", "name": "Germany", "default_language": "de-DE", "languages": ["de-DE", "en-GB"]}
     assert asked[0].startswith("https://amp-api.music.apple.com/v1/storefronts?") and "offset=2" in asked[1]
+
+
+def test_an_albums_tracks_know_their_position_over_all_discs():
+    def entry(kind, disc, number):
+        return {"type": kind, "id": f"{disc}{number}", "attributes": {"discNumber": disc, "trackNumber": number}}
+
+    entries = [entry("songs", 1, 1), entry("music-videos", 1, 2), entry("songs", 2, 1), entry("songs", 2, 2)]
+    answer = {"data": [{"id": "1", "attributes": {}, "relationships": {"tracks": {"data": entries}}}]}
+    album = asyncio.run(catalog_answering(lambda request: httpx.Response(200, json=answer)).album("de", "1"))
+    # The music video is left out but counted, as the downloader does.
+    assert [(t["disc_number"], t["track_number"], t["position"]) for t in album["tracks"]] == [(1, 1, 1), (2, 1, 3), (2, 2, 4)]
