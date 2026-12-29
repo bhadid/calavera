@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from calavera import audio, bundle
+from calavera import bundle
 from calavera.access import FULL, access
 from calavera.catalog import Catalog, CatalogError
 from calavera.config import Config
@@ -105,14 +105,13 @@ class LibraryExtension:
             album["in_library"] = folders.find_album(self._dir, album["artist"], album["name"])
 
     def annotate_songs(self, songs: list[dict]) -> None:
-        """`in_library`: the album folder, when it has a file of the song's
-        name (the same test the album page makes for each track)."""
-        present: dict[str, set[str]] = {}
+        """`in_library`: the album folder, when it has the song's file."""
+        files: dict[str, list[str]] = {}
         for song in songs:
             folder = folders.find_album(self._dir, song.get("album_artist") or song["artist"], song["album"])
-            if folder and folder not in present:
-                present[folder] = folders.track_keys(self._dir / folder)
-            owned = folder and folders.stem_key(track_file_stem(song)) in present[folder]
+            if folder and folder not in files:
+                files[folder] = folders.audio_files(self._dir / folder)
+            owned = folder and folders.find_song(self._dir / folder, files[folder], song)
             song["in_library"] = folder if owned else None
 
     def annotate_album(self, album: dict) -> None:
@@ -157,12 +156,12 @@ class LibraryExtension:
                 song = await self._catalog.song(job["storefront"], job["apple_id"], self._get_settings().language)
             except CatalogError as e:
                 raise HTTPException(502, str(e)) from e
-            key = folders.stem_key(track_file_stem(song))
             for _name, folder in found:
-                for path in sorted(folder.iterdir()):
-                    if path.suffix.lower() in audio.AUDIO_EXTS and folders.track_key(path.name) == key:
-                        name = folders.folder_name(f"{song['artist']} - {song['name']}") + path.suffix
-                        return FileResponse(path, headers=attachment(name), media_type=audio_type(path.suffix))
+                file = await asyncio.to_thread(lambda: folders.find_song(folder, folders.audio_files(folder), song))
+                if file:
+                    path = folder / file
+                    name = folders.folder_name(f"{song['artist']} - {song['name']}") + path.suffix
+                    return FileResponse(path, headers=attachment(name), media_type=audio_type(path.suffix))
             raise HTTPException(410, "The song's file is no longer in the library.")
         entries = await asyncio.to_thread(bundle.entries_for, found)
         name = found[0][0] if len(found) == 1 else folders.folder_name(job["title"] or "Calavera")

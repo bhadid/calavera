@@ -347,6 +347,11 @@ process only; a restart forgets them.
   forgotten instead.
 - "In library" is not remembered: it is worked out from the library folder
   on every request.
+- A track is recognised by its file name, which amdl numbers by the position
+  on the whole album (`position` on an album's tracks), so disc 2 does not
+  start at 01 again. A song looked up without its album has no position; past
+  disc 1 its file is found by title plus the disc and track number in the
+  tags (`folders.find_song`).
 - A download never plans from memory. `jobs.py` asks the catalogue directly,
   so during a pause a new job fails with the pause message and can be
   retried afterwards.

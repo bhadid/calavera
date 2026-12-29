@@ -66,6 +66,30 @@ def read_barcode(path: Path) -> str | None:
     return None
 
 
+def read_numbers(path: Path) -> tuple[int, int] | None:
+    """The disc and track number in a file's tags, or None without a track
+    number. A file that names no disc counts as disc 1. Only reads."""
+    try:
+        tags = getattr(mutagen.File(path), "tags", None) or {}
+        # In this order: FLAC and other Vorbis comments, MP4, ID3.
+        disc, track = (
+            next((_number(tags[key]) for key in keys if key in tags), None)
+            for keys in (("discnumber", "disk", "TPOS"), ("tracknumber", "trkn", "TRCK"))
+        )
+    except Exception:  # mutagen raises many unrelated error types
+        return None
+    return (disc or 1, track) if track else None
+
+
+def _number(value) -> int | None:
+    """3 from any of ["3"], ["3/13"], [(3, 13)] and an ID3 frame of "3/13"."""
+    value = getattr(value, "text", value)[0]
+    if isinstance(value, tuple):
+        return value[0]
+    digits = str(value).partition("/")[0].strip()
+    return int(digits) if digits.isdecimal() else None
+
+
 def check_finished(path: Path, codec: str) -> AudioInfo:
     """Raise AudioError unless `path` is a complete, tagged track in `codec`."""
     info = probe(path)

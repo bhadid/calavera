@@ -3,7 +3,7 @@ from calavera.plan import make_plan, track_file_stem
 
 
 def track(n, name, available=True):
-    return {"id": str(100 + n), "name": name, "track_number": n, "available": available}
+    return {"id": str(100 + n), "name": name, "track_number": n, "position": n, "available": available}
 
 
 ALBUM = [track(1, "One"), track(2, "Two", available=False), track(3, "Three: Part 1"), track(4, "Four")]
@@ -11,6 +11,15 @@ ALBUM = [track(1, "One"), track(2, "Two", available=False), track(3, "Three: Par
 
 def test_file_stem_matches_the_downloaders_naming():
     assert track_file_stem(ALBUM[2]) == "03. Three_ Part 1"
+
+
+def test_files_are_numbered_over_all_discs():
+    second_disc = {**track(2, "In the Air Tonight"), "disc_number": 2, "position": 19}
+    assert track_file_stem(second_disc) == "19. In the Air Tonight"
+    plan = make_plan([second_disc], None, {library.track_key("19. In the Air Tonight.flac")})
+    assert plan.owned == [second_disc] and plan.wanted == []
+    # The same title and number on disc 1 is another song.
+    assert make_plan([second_disc], None, {library.track_key("02. In the Air Tonight.flac")}).wanted == [second_disc]
 
 
 def test_whole_album_leaves_out_unavailable_songs():
