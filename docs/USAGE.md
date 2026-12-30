@@ -102,6 +102,9 @@ the 6-digit code.
   renewing its token and refuses decryption keys. Calavera notices both in
   the wrapper's log: the account shows *Session expired*, and the Account
   and Queue pages say since when. *Sign in again* fixes it.
+- When Apple refuses a sign-in, the Account page shows Apple's reason. A
+  session you had before is kept, and downloads go on if Apple still accepts
+  it.
 - Apple IDs protected by hardware security keys cannot sign in: Apple issues
   no 6-digit codes for them.
 

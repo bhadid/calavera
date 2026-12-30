@@ -215,7 +215,7 @@ Use the latest release tag from
 [Releases](https://github.com/bhadid/calavera/releases) rather than `main`:
 
 ```bash
-git clone --branch v0.21.3 https://github.com/bhadid/calavera.git
+git clone --branch v0.21.4 https://github.com/bhadid/calavera.git
 cd calavera
 ```
 
@@ -250,7 +250,7 @@ docker compose build
 ```
 
 To build each image straight from a tag in a compose file of your own
-instead, use `build: https://github.com/bhadid/calavera.git#v0.21.3:app` (or
+instead, use `build: https://github.com/bhadid/calavera.git#v0.21.4:app` (or
 `…:wrapper`), and copy `security_opt`, `cap_drop`, `read_only`, `tmpfs`,
 volumes and ports from `compose.yaml` (and `compose.library.yaml` for a
 library): the wrapper does not start without its three relaxed options
@@ -980,7 +980,8 @@ with a sign-in yet.
 | "Wrapper offline" | `docker compose logs wrapper`. `unshare` or `mount ... failed` means the `security_opt` entries in `compose.yaml` are not in effect. |
 | "Wrapper needs a fix" | Volumes from 0.5.0 or older still belong to root; see [Upgrading from 0.5.0 or older](#upgrading-from-050-or-older). |
 | Jobs fail with "Not signed in" | The Account page, and the wrapper log at the bottom of it. |
-| "Session expired" | Apple stopped accepting the session: `createMusicToken failed` or `Invalid CKC error` in `docker compose logs wrapper`. Sign in again. A host that started with a wrong clock can cause it; see [The host clock](#the-host-clock). |
+| "Session expired" | Apple stopped accepting the session: `using cached MUSIC_TOKEN` or `Invalid CKC error` in `docker compose logs wrapper`. (`createMusicToken failed` alone is harmless: the second try worked.) Sign in again. A host that started with a wrong clock can cause it; see [The host clock](#the-host-clock). |
+| *Apple refused the sign-in: … disabled* or *locked* | Apple locked the account. Unlock it at <https://iforgot.apple.com>, then sign in again. |
 | "The library folder is empty" | The share is not mounted on the host, or `LIBRARY_PATH` is wrong. `ls <LIBRARY_PATH>` on the host. |
 | "The library folder is not writable" | `PUID`/`PGID` do not match the owner on the share, or the share is exported read-only; see [The music library](#the-music-library). |
 | Media server test fails with a certificate error | The media server's certificate is from a private CA; use its `http://` LAN or container address instead. |

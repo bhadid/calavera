@@ -3,6 +3,7 @@
     python3 -m unittest discover -s wrapper
 """
 import unittest
+import unittest.mock
 
 import os
 import subprocess
@@ -14,14 +15,20 @@ import time
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from supervisor import (AuthWatch, clock_offset, clock_problem, describe_offset, hand_over_args, hardening_warnings,
-                        health_problem, is_key_line, login_problem, prepare_rootfs, redact_tokens)
+import supervisor
+from supervisor import (AuthWatch, LoginWatch, SavedSession, clock_offset, clock_problem, describe_offset, hand_over_args,
+                        hardening_warnings, health_problem, is_key_line, login_problem, prepare_rootfs, redact_tokens)
 
 # wrapper-lite's log, as it was when Apple stopped accepting a session.
 REFRESH_REFUSED = """\
 [INFO ] background token refresh starting
 [WARN ] createMusicToken failed: no music_token in response
 [WARN ] using cached MUSIC_TOKEN (AkAsnrmK3s/IxG...)
+[INFO ] token cache saved
+[INFO ] background token refresh completed"""
+REFRESH_RETRIED = """\
+[INFO ] background token refresh starting
+[WARN ] createMusicToken failed, retrying with a fresh dev token
 [INFO ] token cache saved
 [INFO ] background token refresh completed"""
 REFRESH_OK = """\
@@ -66,6 +73,10 @@ class AuthWatchTest(unittest.TestCase):
     def test_a_good_refresh_clears_the_token_problem(self):
         self.assertTrue(watch(REFRESH_REFUSED, REFRESH_OK).state()["ok"])
 
+    def test_a_refresh_that_worked_on_the_second_try_is_ok(self):
+        self.assertTrue(watch(REFRESH_OK, REFRESH_RETRIED).state()["ok"])
+        self.assertTrue(watch(REFRESH_REFUSED, REFRESH_RETRIED).state()["ok"])
+
     def test_a_dev_token_hiccup_is_not_a_problem(self):
         self.assertTrue(watch(DEV_TOKEN_HICCUP, REFRESH_OK).state()["ok"])
         self.assertTrue(watch(DEV_TOKEN_HICCUP).state()["ok"])
@@ -90,6 +101,130 @@ class AuthWatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# wrapper-lite's log of a sign-in to an account Apple had locked.
+DISABLED = """\
+2026-12-30 09:41:28.932 [INFO ] logging in...
+2026-12-30 09:41:28.933 [INFO ] credentialHandler: {title: , message: , 2FA: false}
+2026-12-30 09:41:29.764 [INFO ] dialogHandler: {title: Your account is disabled., message: This Apple Account has been disabled for security reasons. Tap Reset to reset your account.}
+2026-12-30 09:41:29.764 [INFO ] button 0x7f42c91049d8: Cancel
+2026-12-30 09:41:29.764 [WARN ] server message: Your account is disabled.
+2026-12-30 09:41:29.764 [WARN ] auth error: code=-918229656, message=iTunesStoreErrorCategory
+2026-12-30 09:41:29.764 [ERROR] login failed
+2026-12-30 09:41:29.767 [ERROR] failed to cache account info"""
+
+
+def why(log: str) -> str:
+    w = LoginWatch()
+    for line in log.splitlines():
+        w.feed(line)
+    return w.message()
+
+
+class LoginWatchTest(unittest.TestCase):
+    def test_a_locked_account_is_named_in_apples_words(self):
+        message = why(DISABLED)
+        self.assertIn("“This Apple Account has been disabled for security reasons.”", message)
+        self.assertIn("iforgot.apple.com", message)
+        self.assertNotIn("Tap", message)
+        self.assertNotIn("password", message)
+
+    def test_a_server_message_without_a_dialog(self):
+        message = why("x y [INFO ] dialogHandler: {title: Sign In, message: }\nx y [WARN ] server message: AMD-Action::SP\nx y [ERROR] login failed")
+        self.assertIn("“AMD-Action::SP”", message)
+        self.assertIn("Check the Apple ID", message)
+
+    def test_a_code_that_never_came(self):
+        message = why("a b [WARN ] Enter your 2FA code into /data/2fa.txt\na b [WARN ] 2FA code timeout (600s), aborting login\n"
+                      "a b [ERROR] failed to cache account info")
+        self.assertIn("(2FA code timeout (600s), aborting login)", message)
+
+    def test_accepted_without_a_token_does_not_blame_the_password(self):
+        message = why("a b [INFO ] login successful\na b [WARN ] failed to get dev token\na b [ERROR] failed to cache account info")
+        self.assertIn("Apple accepted the sign-in", message)
+        self.assertNotIn("password", message)
+
+    def test_no_reason_at_all(self):
+        self.assertEqual(why("a b [ERROR] login failed\na b [ERROR] failed to cache account info"), f"Sign-in failed. {LoginWatch.CHECK}")
+
+
+# Stands in for lite's sign-in: deletes the session as lite does, then prints
+# what is in the file named "says" and may leave a new token.
+FAKE_LITE = """#!{python}
+import os
+data = {data!r}
+open(os.environ["LITE_ARGS_FILE"]).read()
+for name in ("MUSIC_TOKEN", "STOREFRONT_ID"):
+    if os.path.exists(os.path.join(data, name)):
+        os.remove(os.path.join(data, name))
+open(os.path.join(data, "ANDROID_ID"), "w").write("new id")
+said = open({says!r}).read()
+print(said)
+if "account info cached" in said:
+    open(os.path.join(data, "MUSIC_TOKEN"), "w").write("new")
+"""
+
+
+class SignInTest(unittest.TestCase):
+    """A whole sign-in, with a stand-in for wrapper-lite that exits with 0
+    whatever happened, as its launcher does."""
+
+    def sign_in(self, says: str, before: dict[str, str]) -> tuple[dict, dict[str, str]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = os.path.join(tmp, "data")
+            os.makedirs(data)
+            os.makedirs(os.path.join(tmp, "rootfs", "dev"))
+            for name, content in before.items():
+                with open(os.path.join(data, name), "w") as f:
+                    f.write(content)
+            with open(os.path.join(tmp, "says"), "w") as f:
+                f.write(says)
+            binary, pipe = os.path.join(tmp, "lite"), os.path.join(tmp, "args")
+            with open(binary, "w") as f:
+                f.write(FAKE_LITE.format(python=sys.executable, data=data, says=os.path.join(tmp, "says")))
+            os.chmod(binary, 0o755)
+            changed = {
+                "BIN": binary, "APP_DIR": tmp, "DATA_DIR": data, "ARGS_PIPE": pipe, "ARGS_PIPE_IN_CHROOT": pipe,
+                "SESSION_FILE": os.path.join(data, "MUSIC_TOKEN"), "TWOFA_FILE": os.path.join(data, "2fa.txt"),
+                "clock_problem": lambda: None, "SavedSession": lambda: SavedSession(data), "prepare_rootfs": lambda: None,
+            }
+            with unittest.mock.patch.multiple(supervisor, **changed):
+                s = supervisor.Supervisor()
+                self.assertEqual(s.start_login("someone@example.com", "secret")[0], 202)
+                deadline = time.monotonic() + 10
+                while s.snapshot()["login"]["state"] == "running" and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                login = s.snapshot()["login"]
+            files = {}
+            for name in os.listdir(data):
+                with open(os.path.join(data, name)) as f:
+                    files[name] = f.read()
+            return login, files
+
+    BEFORE = {"MUSIC_TOKEN": "old", "STOREFRONT_ID": "143443", "ANDROID_ID": "old id"}
+
+    def test_a_refused_sign_in_keeps_the_session(self):
+        login, files = self.sign_in(DISABLED, self.BEFORE)
+        self.assertEqual(login["state"], "failed")
+        self.assertIn("The session from before is kept.", login["message"])
+        self.assertEqual(files, self.BEFORE)
+
+    def test_without_a_session_there_is_nothing_to_keep(self):
+        login, files = self.sign_in(DISABLED, {})
+        self.assertEqual(login["state"], "failed")
+        self.assertNotIn("kept", login["message"])
+        self.assertNotIn("MUSIC_TOKEN", files)
+
+    def test_an_accepted_sign_in_replaces_it(self):
+        login, files = self.sign_in("a b [INFO ] login successful\na b [INFO ] account info cached successfully", self.BEFORE)
+        self.assertEqual(login["state"], "succeeded")
+        self.assertEqual((files["MUSIC_TOKEN"], files["ANDROID_ID"]), ("new", "new id"))
+
+    def test_an_old_token_is_not_mixed_with_a_sign_in_apple_accepted(self):
+        login, files = self.sign_in("a b [INFO ] login successful\na b [ERROR] failed to cache account info", self.BEFORE)
+        self.assertEqual(login["state"], "failed")
+        self.assertNotIn("MUSIC_TOKEN", files)
 
 
 class RedactTest(unittest.TestCase):
