@@ -193,6 +193,8 @@ export const api = {
     request<{ settings: Settings }>("PUT", "/settings", settings).then((r) => r.settings),
 
   login: (email: string, password: string) => request<unknown>("POST", "/account/login", { email, password }),
+  /** Deletes the Apple session from the server. */
+  signOutOfApple: () => request<unknown>("POST", "/account/logout"),
   submitCode: (code: string) => request<unknown>("POST", "/account/code", { code }),
 
   /** The wrapper's last log lines. */

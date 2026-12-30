@@ -104,6 +104,9 @@ the 6-digit code.
   and Queue pages say since when. *Sign in again* fixes it. The token is
   renewed once a day, so while nothing is downloaded this can take a day to
   show.
+- *Sign out of Apple* on the Account page stops the wrapper and deletes the
+  session from the server. Not while a download runs. Apple is not told
+  and may still list the device: remove it at <https://account.apple.com>.
 - When Apple refuses a sign-in, the Account page shows Apple's reason. A
   session you had before is kept, and downloads go on if Apple still accepts
   it.

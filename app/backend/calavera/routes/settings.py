@@ -126,4 +126,15 @@ def routes(ctx: Context) -> APIRouter:
             raise HTTPException(status_code, payload.get("error", "The code could not be submitted."))
         return {"ok": True}
 
+    @router.post("/api/account/logout")
+    @access(FULL)
+    async def account_logout():
+        """Delete the Apple session from the wrapper."""
+        if db.list_jobs(["running"]):
+            raise HTTPException(409, "A download is running. Cancel it or let it finish, then sign out.")
+        status_code, payload = await wrapper.sign_out()
+        if status_code >= 400:
+            raise HTTPException(status_code, payload.get("error", "Signing out did not work."))
+        return {"ok": True}
+
     return router
