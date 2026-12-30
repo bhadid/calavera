@@ -25,6 +25,8 @@ Job options (stored with the job)
     merge      add tracks to an album folder that already exists
     resume     skip the download and continue with the files in staging
     destination  "device": end as `ready`; "library": import (LibraryJobs)
+    files      restricted access only: settings that differ for this job
+               (settings.FileChoices)
 
 Each job also keeps which session added it (`session_id`, `session_name`;
 empty with LOGIN=off, and for jobs from before 0.19.0).
@@ -364,13 +366,14 @@ class JobManager:
     # -- commands ----------------------------------------------------------------
     def enqueue(
         self, raw_url: str, track_ids: list[str] | None = None, destination: str | None = None,
-        session: dict[str, Any] | None = None,
+        session: dict[str, Any] | None = None, files: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Add a job. `track_ids` limits an album job to those songs;
         `destination` "device" keeps the files for the browser, "library"
         (with LibraryJobs) imports them; None: the first of `destinations`.
         `session`: the one that asks (Auth.session), None if unknown (then
-        there is no login, and access is full).
+        there is no login, and access is full). `files`: what a restricted one
+        chose for its files (FileChoices.chosen).
         Raises urls.UnsupportedUrl or JobError (duplicate, or a destination
         this edition does not have)."""
         restricted = session is not None and session["access"] != FULL
@@ -388,6 +391,8 @@ class JobManager:
         options["merge"] = parsed.kind == "song" or "track_ids" in options
         options["destination"] = destination
         if restricted:
+            if files:
+                options["files"] = files
             self._check_restricted_limits(session["id"])
         for job in self._db.list_jobs(ACTIVE):
             # A restricted session learns nothing of other jobs, and its own
@@ -550,6 +555,8 @@ class JobManager:
         job_id = job["id"]
         options = job["options"]
         settings = self._get_settings()
+        if job["restricted"]:
+            settings = settings.model_copy(update=options.get("files", {}))
         if job["restricted"] and not for_device(job):
             raise JobError("With restricted access, downloads go to your device.")
         self._update(job_id, status="running", stage="preparing", started_at=time.time(), progress=0, error="", detail="")

@@ -14,6 +14,9 @@ from pydantic import BaseModel, Field, field_validator
 # Longest name for this Calavera; longer ones do not fit above the navigation.
 NAME_MAX = 30
 
+SampleRate = Literal[44100, 48000, 96000, 192000]
+CoverSize = Literal[1400, 3000, 5000]
+
 
 def tidy_line(value: str) -> str:
     """One line of text: control characters dropped, runs of white space
@@ -36,7 +39,7 @@ class Settings(BaseModel):
     # has been verified to decode to identical audio.
     flac: bool = True
     # Highest sample rate to download (Hz). The best version at or below it is used.
-    max_sample_rate: Literal[44100, 48000, 96000, 192000] = 96000
+    max_sample_rate: SampleRate = 96000
     # Metadata language, e.g. "en-GB". Empty: the store's default language.
     language: str = Field(default="", max_length=16, pattern=r"^([a-z]{2,3}(-[A-Za-z]{2,4}){0,2})?$")
     # Store used for search. Empty: the store of the signed-in account.
@@ -44,7 +47,7 @@ class Settings(BaseModel):
     # Embed synced lyrics when Apple has them.
     lyrics: bool = True
     # Embedded cover size in pixels (square).
-    cover_size: Literal[1400, 3000, 5000] = 3000
+    cover_size: CoverSize = 3000
     # Delete a download for the user's device shortly after it was sent
     # completely (see jobs.FETCHED_GRACE).
     delete_after_download: bool = True
@@ -56,3 +59,18 @@ class Settings(BaseModel):
     @classmethod
     def _tidy_name(cls, value: object) -> object:
         return tidy_line(value) if isinstance(value, str) else value
+
+
+class FileChoices(BaseModel):
+    """The settings above that someone with restricted access may choose for
+    their own downloads. They come with each download and are stored with the
+    job; what is absent follows the settings."""
+    model_config = {"extra": "forbid"}
+
+    flac: bool | None = None
+    max_sample_rate: SampleRate | None = None
+    lyrics: bool | None = None
+    cover_size: CoverSize | None = None
+
+    def chosen(self) -> dict:
+        return self.model_dump(exclude_none=True)

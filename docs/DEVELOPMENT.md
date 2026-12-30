@@ -147,7 +147,7 @@ scripts from a CDN, so its page cannot carry the Content-Security-Policy.
 | `GET /api/health` | Liveness, and the version (left out for a request with `X-Calavera-Access`). |
 | `GET /api/status` | Wrapper, library and staging state, with each disk's `free_bytes` and `total_bytes`; `staging.kept_bytes` and `kept_jobs` count the files of finished jobs other than device downloads. |
 | `GET /api/catalog/storefronts` | Apple's stores by name, each with `default_language` and the `languages` it offers; kept for a day. |
-| `GET /api/jobs` · `POST /api/jobs` | List jobs · queue links: `{"urls": [...]}`, or `{"items": [{"url": ..., "track_ids": [...]}]}` for chosen songs of an album. |
+| `GET /api/jobs` · `POST /api/jobs` | List jobs · queue links: `{"urls": [...]}`, or `{"items": [{"url": ..., "track_ids": [...]}]}` for chosen songs of an album. With restricted access, `"files": {...}` may choose `flac`, `max_sample_rate`, `lyrics` and `cover_size` for them. |
 | `GET /api/jobs/{id}` | One job with its log. |
 | `POST /api/jobs/{id}/cancel` · `/retry` | Cancel · run again from the start. |
 | `POST /api/jobs/{id}/import` | Import what the job has or can still get, adding to an existing album folder ("Keep N tracks", "Add missing tracks"). |

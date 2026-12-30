@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, ValidationError
 from .. import __version__
 from ..access import FULL, PUBLIC, RESTRICTED, access, restricted_only
 from ..context import Context
+from ..settings import FileChoices
 
 SETTINGS_KEY = "settings"
 
@@ -47,6 +48,8 @@ def routes(ctx: Context) -> APIRouter:
         # When downloads are deleted, for the Queue's countdowns.
         keep = {"hours": settings.keep_ready_hours, "after_download": settings.delete_after_download,
                 "days": getattr(settings, "keep_files_days", None)}
+        # What files are like, for those who may choose their own (FileChoices).
+        files = settings.model_dump(include=set(FileChoices.model_fields))
         described = {"id": session["id"], "name": session["name"], "access": session["access"]} if session else None
         wrapper_state = await wrapper.status()
         # The log has a route of its own.
@@ -56,6 +59,7 @@ def routes(ctx: Context) -> APIRouter:
             # not, and nothing about the account, the library or the disks.
             return {
                 "version": __version__, "in_memory": config.data_dir is None, "session": described, "keep": keep,
+                "files": files,
                 "wrapper": {
                     "reachable": wrapper_state["reachable"], "phase": wrapper_state["phase"], "ready": wrapper_state["ready"],
                     "session": wrapper_state["session"], "regions": [], "problem": None,
@@ -71,6 +75,7 @@ def routes(ctx: Context) -> APIRouter:
             # This browser's sign-in; null with LOGIN=off.
             "session": described,
             "keep": keep,
+            "files": files,
             "wrapper": wrapper_state,
             "library": extra["library"],
             "staging": {**staging, **extra["staging"]},

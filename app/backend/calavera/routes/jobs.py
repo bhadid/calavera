@@ -20,6 +20,7 @@ from ..context import Context
 from ..jobs import RECHECK, STREAM_ENDS, JobError, StagedAlbum
 from ..naming import folder_name
 from ..responses import WhenSent, attachment, audio_type, reaches_end
+from ..settings import FileChoices
 
 # An event stream ends after this many seconds and the browser opens a new
 # one by itself. A login proxy in front checks the sign-in only when a stream
@@ -41,6 +42,8 @@ class NewJobs(BaseModel):
     urls: list[str] = Field(default_factory=list, max_length=50)
     destination: Literal["library", "device"] | None = None
     items: list[NewJobItem] = Field(default_factory=list, max_length=50)
+    # With restricted access only: what the files should be like.
+    files: FileChoices | None = None
 
 
 def routes(ctx: Context) -> APIRouter:
@@ -61,13 +64,16 @@ def routes(ctx: Context) -> APIRouter:
             raise HTTPException(422, "No links were given.")
         if ctx.is_restricted(request) and any(item.destination == "library" for item in wanted):
             raise HTTPException(403, "With restricted access, downloads go to your device.")
+        files = body.files.chosen() if body.files else {}
+        if files and not ctx.is_restricted(request):
+            raise HTTPException(422, "With full access, what files are like is set in the settings.")
         if any(item.destination and item.destination not in jobs.destinations for item in wanted):
             raise HTTPException(422, "This Calavera has no music library: downloads go to your device.")
         session = ctx.session(request)
         added, rejected = [], []
         for item in wanted:
             try:
-                added.append(jobs.enqueue(item.url, item.track_ids, item.destination, session))
+                added.append(jobs.enqueue(item.url, item.track_ids, item.destination, session, files))
             except (urls.UnsupportedUrl, JobError) as e:
                 rejected.append({"url": item.url, "error": str(e)})
         return JSONResponse({"added": added, "rejected": rejected}, status_code=201 if added else 422)

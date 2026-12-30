@@ -26,6 +26,7 @@ export function useSettingsDraft() {
   }, []);
 
   const dirty = Boolean(draft && saved) && JSON.stringify(draft) !== JSON.stringify(saved);
+  const change = (values: Partial<Settings>) => setDraft((d) => (d ? { ...d, ...values } : d));
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
   const undo = () => setDraft(saved);
 
@@ -49,5 +50,5 @@ export function useSettingsDraft() {
       setSaving(false);
     }
   }
-  return { saved, draft, set, dirty, undo, save, saving, error };
+  return { saved, draft, set, change, dirty, undo, save, saving, error };
 }

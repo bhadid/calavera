@@ -11,21 +11,11 @@ import { Segmented, Switch } from "../components/Controls";
 import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
 import { About, BackdropSetting, ThemeSetting } from "../components/BrowserSettings";
+import { FilesTile } from "../components/FilesTile";
 import { PasswordField } from "../components/PasswordField";
 import { Skeleton } from "../components/Skeleton";
 import { Notice, span } from "../components/tiles";
 
-const RATES: { value: Settings["max_sample_rate"]; label: string }[] = [
-  { value: 44100, label: "44.1" },
-  { value: 48000, label: "48" },
-  { value: 96000, label: "96" },
-  { value: 192000, label: "192 kHz" },
-];
-const COVERS: { value: Settings["cover_size"]; label: string }[] = [
-  { value: 1400, label: "1400" },
-  { value: 3000, label: "3000" },
-  { value: 5000, label: "5000 px" },
-];
 const KEEP_FILES: { value: number; label: string }[] = [
   { value: 1, label: "1 day" },
   { value: 3, label: "3 days" },
@@ -84,7 +74,7 @@ function AccentSwatches({ choice, onChange }: { choice: AccentChoice; onChange: 
 export function SettingsPage() {
   const { status, notify } = useStore();
   const hasLibrary = useHasLibrary();
-  const { saved, draft, set, dirty, undo, save, saving, error } = useSettingsDraft();
+  const { saved, draft, set, change, dirty, undo, save, saving, error } = useSettingsDraft();
   const [accent, saveAccent] = useAccent();
   const setAccent = (choice: AccentChoice) =>
     saveAccent(choice).catch((e) => notify(e instanceof ApiError ? e.message : "The accent colour could not be saved.", "error"));
@@ -100,49 +90,7 @@ export function SettingsPage() {
         <form id="settings-form" className="page-part" onSubmit={save}>
           <h2 className="section-title">Files</h2>
           <div className="bento bento-fit">
-            <section className="tile" style={span(2, 4, 6)} aria-label="Files">
-              <div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Highest sample rate</strong>
-                    <span>The best version at or below this rate is downloaded.</span>
-                  </div>
-                  <div className="setting-control">
-                    <Segmented label="Highest sample rate" value={draft.max_sample_rate} options={RATES} onChange={(v) => set("max_sample_rate", v)} />
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong>Cover art size</strong>
-                    <span>Larger covers make larger files.</span>
-                  </div>
-                  <div className="setting-control">
-                    <Segmented label="Cover art size" value={draft.cover_size} options={COVERS} onChange={(v) => set("cover_size", v)} />
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong id="lyrics-label">Embed lyrics</strong>
-                    <span id="lyrics-help">Synced lyrics are stored in each track when Apple has them.</span>
-                  </div>
-                  <div className="setting-control">
-                    <Switch checked={draft.lyrics} onChange={(v) => set("lyrics", v)} labelledBy="lyrics-label" describedBy="lyrics-help" />
-                  </div>
-                </div>
-                <div className="setting">
-                  <div className="setting-text">
-                    <strong id="flac-label">Convert to FLAC</strong>
-                    <span id="flac-help">
-                      Each track is converted from Apple Lossless and checked to be identical before the original is deleted. Off
-                      keeps Apple Lossless (.m4a).
-                    </span>
-                  </div>
-                  <div className="setting-control">
-                    <Switch checked={draft.flac} onChange={(v) => set("flac", v)} labelledBy="flac-label" describedBy="flac-help" />
-                  </div>
-                </div>
-              </div>
-            </section>
+            <FilesTile files={draft} change={change} />
           </div>
 
           <h2 className="section-title">Store and language</h2>
