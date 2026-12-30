@@ -184,7 +184,9 @@ does (`test_only_the_entry_point_imports_the_library`). The Dockerfile's
 
 Job options, stored with the job: `track_ids` (only these songs), `merge`
 (may add to an existing album folder; set for song selections, single songs
-and the "add missing" / "keep tracks" actions), `resume`, and `destination`.
+and the "add missing" / "keep tracks" actions), `resume`, `destination`, and `files` (with restricted access only:
+the file settings that browser chose, applied over the saved ones when the job
+runs; a retry keeps them).
 
 **Downloads to the device.** A job with `destination: "device"` skips
 everything that asks the library (the preflight check, the existing folder,

@@ -16,6 +16,7 @@ from calavera.catalog import Catalog
 from calavera.config import Config
 from calavera.db import Database
 from calavera.jobs import JobError, JobManager, failure_reason
+from calavera.settings import Settings
 
 import variants
 from test_sessions import read_stream
@@ -279,6 +280,69 @@ def test_a_failed_one_keeps_no_files(tmp_path):
 def test_messages_do_not_send_it_to_pages_it_does_not_have():
     line = "Failed to run v4: lite-server /key returned 500"
     assert "Account" in failure_reason([line]) and "Account" not in failure_reason([line], restricted=True)
+
+
+# -- what its files are like ---------------------------------------------------------------
+CHOSEN = {"flac": False, "max_sample_rate": 192000, "lyrics": False, "cover_size": 1400}
+
+
+def test_it_sees_what_files_are_like_by_default(full, kid):
+    full.put("/api/settings", json={"max_sample_rate": 48000})
+    expected = {"flac": True, "max_sample_rate": 48000, "lyrics": True, "cover_size": 3000}
+    assert kid.get("/api/status").json()["files"] == full.get("/api/status").json()["files"] == expected
+
+
+def test_its_choice_of_files_stays_with_the_job(full, kid):
+    first = add(kid, 1, files=CHOSEN)[0]
+    assert first["options"]["files"] == CHOSEN
+    assert add(kid, 2, files={"flac": False, "lyrics": None})[0]["options"]["files"] == {"flac": False}
+    assert "files" not in add(kid, 3, files={})[0]["options"]
+    kid.post(f"/api/jobs/{first['id']}/cancel")
+    assert kid.post(f"/api/jobs/{first['id']}/retry").json()["job"]["options"]["files"] == CHOSEN
+    assert full.get("/api/settings").json()["settings"]["flac"] is True
+
+
+@pytest.mark.parametrize("files", [{"max_sample_rate": 12345}, {"cover_size": 1}, {"flac": "perhaps"}, {"storefront": "de"}])
+def test_it_chooses_only_what_is_offered(kid, files):
+    assert kid.post("/api/jobs", json={"urls": [SONG + "1"], "files": files}).status_code == 422
+    assert kid.get("/api/jobs").json()["jobs"] == []
+
+
+def test_full_access_has_the_settings_for_that(full):
+    assert full.post("/api/jobs", json={"urls": [SONG + "1"], "files": CHOSEN}).status_code == 422
+    assert full.get("/api/jobs").json()["jobs"] == []
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_its_choice_is_used_for_its_jobs_only(tmp_path, monkeypatch, restricted):
+    jobs, db = manager(tmp_path)
+    used = []
+
+    class Stop(Exception):
+        pass
+
+    async def nothing(self, *args):
+        return None
+
+    async def check_space(self, job, plan, settings):
+        used.append(settings)
+
+    async def download(self, job, settings, *args):
+        used.append(settings)
+        raise Stop
+
+    monkeypatch.setattr(jobs, "_get_settings", lambda: Settings(language="de-DE"))
+    monkeypatch.setattr(type(jobs), "_preflight", nothing)
+    monkeypatch.setattr(type(jobs), "_plan", nothing)
+    monkeypatch.setattr(type(jobs), "_check_space", check_space)
+    monkeypatch.setattr(type(jobs), "_download", download)
+    entry = job("a" * 12, restricted=restricted)
+    entry["options"]["files"] = CHOSEN
+    db.insert_job(entry)
+    with pytest.raises(Stop):
+        asyncio.run(jobs._run(db.get_job("a" * 12)))
+    expected = Settings(language="de-DE", **(CHOSEN if restricted else {}))
+    assert used == [expected, expected]
 
 
 # -- when its session ends -----------------------------------------------------------------

@@ -17,7 +17,8 @@ import type {
   Storefront,
   Status,
 } from "./types";
-import type { Access } from "./access";
+import { isRestricted, type Access } from "./access";
+import { fileChoices } from "./files";
 
 /** An error whose message is safe to show to the user. */
 export class ApiError extends Error {
@@ -157,10 +158,14 @@ export const api = {
   job: (id: string) => request<{ job: Job; log: LogLine[] }>("GET", `/jobs/${id}`),
   /**
    * Queue links. `trackIds` (for a single album link) limits the job to
-   * those songs. Resolves with both lists even when every link was rejected.
+   * those songs. With restricted access, this browser's choice of files goes
+   * along. Resolves with both lists even when every link was rejected.
    */
   addJobs: async (urls: string[], trackIds?: string[], destination: Destination = "library"): Promise<AddJobsResponse> => {
-    const body = trackIds ? { items: urls.map((url) => ({ url, track_ids: trackIds, destination })) } : { urls, destination };
+    const body = {
+      ...(trackIds ? { items: urls.map((url) => ({ url, track_ids: trackIds, destination })) } : { urls, destination }),
+      ...(isRestricted() && { files: fileChoices() }),
+    };
     try {
       return await request<AddJobsResponse>("POST", "/jobs", body);
     } catch (e) {

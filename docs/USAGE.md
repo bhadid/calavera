@@ -45,8 +45,8 @@ the same page, in the same field; the password decides.
 
 | With restricted access | |
 |---|---|
-| Can | search and browse; download to their device; see, cancel, retry and remove what this browser added; sign out; choose light or dark |
-| Cannot | add to the library, or see what is in it; see other downloads; change settings; reach the Apple account, the media server or the signed-in browsers |
+| Can | search and browse; download to their device; see, cancel, retry and remove what this browser added; sign out; choose what its files are like (sample rate, cover art, lyrics, FLAC) and light or dark |
+| Cannot | add to the library, or see what is in it; see other downloads; change your settings; reach the Apple account, the media server or the signed-in browsers |
 
 - With full access you see every download in the Queue, and which browser
   added it. Tell the people who use it.
@@ -54,6 +54,10 @@ the same page, in the same field; the password decides.
 - One browser can have 10 downloads waiting, all of them together 20. Their
   files may take a quarter of the staging disk; a single large album may take
   more when it is the only one.
+- What they choose under *Settings → Files* is kept in their browser and
+  applies to what it adds from then on, never to your downloads. Whatever they
+  leave alone follows your settings. They may choose a higher sample rate than
+  yours.
 - Each browser is asked once for a name. *Signed-in browsers* and the Queue
   then say *Anna · Safari on iPhone*. It is what they typed, not proof of who
   it is. *Rename* changes it; emptied, it is asked for again.

@@ -127,6 +127,8 @@ export interface Status {
   session: { id: string; name: string; access: Access } | null;
   /** When downloads are deleted from the server: see Settings. `days` with a library only. */
   keep: { hours: number; after_download: boolean; days: number | null };
+  /** What files are like unless restricted access chose otherwise: see Settings. */
+  files: FileSettings;
   wrapper: WrapperStatus;
   /** null without a music library. leftovers: imports interrupted by a crash,
    * left in the library's .calavera-incoming folder. */
@@ -158,17 +160,24 @@ export interface Storefront {
   languages: string[];
 }
 
-export interface Settings {
+export const SAMPLE_RATES = [44100, 48000, 96000, 192000] as const;
+export const COVER_SIZES = [1400, 3000, 5000] as const;
+
+/** What the downloaded files are like. With restricted access, each browser may choose its own. */
+export interface FileSettings {
+  flac: boolean;
+  max_sample_rate: (typeof SAMPLE_RATES)[number];
+  lyrics: boolean;
+  cover_size: (typeof COVER_SIZES)[number];
+}
+
+export interface Settings extends FileSettings {
   /** This Calavera's name, for every browser; empty: Calavera. */
   name: string;
   /** The accent colour's hue (0-359), for every browser; null: monochrome. */
   accent: number | null;
-  flac: boolean;
-  max_sample_rate: 44100 | 48000 | 96000 | 192000;
   language: string;
   storefront: string;
-  lyrics: boolean;
-  cover_size: 1400 | 3000 | 5000;
   /** Delete a download for the device shortly after it was downloaded completely. */
   delete_after_download: boolean;
   /** Hours a download for the device waits before its files are deleted otherwise. */
