@@ -55,6 +55,19 @@ export function useSignIn() {
     }
   }
 
+  async function signOut() {
+    setBusy(true);
+    setError("");
+    try {
+      await api.signOutOfApple();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Signing out did not work.");
+    } finally {
+      refreshStatus();
+      setBusy(false);
+    }
+  }
+
   const wrapper = status?.wrapper;
   const login = wrapper?.login;
   const inProgress = login?.state === "running" || login?.state === "awaiting_2fa";
@@ -74,6 +87,6 @@ export function useSignIn() {
   return {
     status, wrapper, login, inProgress, logLines, step,
     email, setEmail, password, setPassword, code, setCode: (v: string) => setCode(v.replace(/\D/g, "")),
-    error, busy, submitLogin, submitCode,
+    error, busy, submitLogin, submitCode, signOut,
   };
 }

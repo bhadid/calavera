@@ -238,14 +238,73 @@ class ServingTest(unittest.TestCase):
             with open(binary, "w") as f:
                 f.write(f"#!{sys.executable}\nimport sys; print(' '.join(sys.argv[1:]))\n")
             os.chmod(binary, 0o755)
-            with unittest.mock.patch.multiple(supervisor, BIN=binary, APP_DIR=tmp, prepare_rootfs=lambda: None):
+            session = os.path.join(tmp, "MUSIC_TOKEN")
+            with unittest.mock.patch.multiple(supervisor, BIN=binary, APP_DIR=tmp, SESSION_FILE=session, prepare_rootfs=lambda: None):
                 s = supervisor.Supervisor()
+                s._start_server()
+                self.assertIsNone(s._server)  # not without a session
+                with open(session, "w") as f:
+                    f.write("token")
                 s._start_server()
                 s._server.wait(timeout=10)
                 deadline = time.monotonic() + 5
                 while not s.snapshot()["log_tail"] and time.monotonic() < deadline:
                     time.sleep(0.02)
             self.assertIn("--token-refresh-interval 86400", s.snapshot()["log_tail"][0])
+
+
+class SignOutTest(unittest.TestCase):
+    FILES = ("MUSIC_TOKEN", "DEV_TOKEN", "adi.pb", "mpl_db/kvs.sqlitedb")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data = os.path.join(folder.name, "data")
+        os.makedirs(os.path.join(self.data, "mpl_db"))
+        for name in self.FILES:
+            with open(os.path.join(self.data, name), "w") as f:
+                f.write("x")
+        self.outside = os.path.join(folder.name, "outside")
+        os.makedirs(self.outside)
+        with open(os.path.join(self.outside, "keep"), "w") as f:
+            f.write("x")
+        os.symlink(self.outside, os.path.join(self.data, "link"))
+        patched = unittest.mock.patch.multiple(supervisor, DATA_DIR=self.data, SESSION_FILE=os.path.join(self.data, "MUSIC_TOKEN"))
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.s = supervisor.Supervisor()
+
+    def test_it_stops_the_wrapper_and_deletes_the_session(self):
+        self.s._server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        for line in REFRESH_REFUSED.splitlines():
+            self.s._auth.feed(line)
+        self.assertEqual(self.s.sign_out(), (200, {"ok": True}))
+        self.assertIsNotNone(self.s._server.poll())
+        self.assertEqual([f for _r, _d, files in os.walk(self.data) for f in files], [])
+        self.assertTrue(os.path.isdir(os.path.join(self.data, "mpl_db")))
+        self.assertTrue(os.path.exists(os.path.join(self.outside, "keep")))
+        state = self.s.snapshot()
+        self.assertEqual((state["phase"], state["session"], state["auth"]["ok"]), ("no_session", False, True))
+
+    def test_not_during_a_sign_in(self):
+        self.s._login["state"] = "awaiting_2fa"
+        self.assertEqual(self.s.sign_out()[0], 409)
+        self.assertTrue(self.s.has_session())
+
+    def test_a_file_that_stays_is_reported_but_the_token_is_gone(self):
+        remove = os.remove
+
+        def stubborn(path):
+            if path.endswith("adi.pb"):
+                raise PermissionError(13, "Permission denied")
+            remove(path)
+
+        with unittest.mock.patch("supervisor.os.remove", stubborn):
+            status, body = self.s.sign_out()
+        self.assertEqual(status, 500)
+        self.assertIn("Permission denied", body["error"])
+        self.assertFalse(self.s.has_session())
+        self.assertEqual(self.s.sign_out()[0], 200)  # and it can be tried again
 
 
 class RedactTest(unittest.TestCase):

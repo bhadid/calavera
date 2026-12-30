@@ -65,3 +65,9 @@ class WrapperClient:
 
     async def submit_code(self, code: str) -> tuple[int, dict]:
         return await self._post("/login/2fa", {"code": code})
+
+    async def sign_out(self) -> tuple[int, dict]:
+        status, body = await self._post("/logout", {})
+        if status == 404:
+            return 409, {"error": "The wrapper is older than Calavera and cannot sign out. Rebuild its image."}
+        return status, body

@@ -394,6 +394,16 @@ class SavedSession:
         return True
 
 
+def delete_session(data_dir: str = DATA_DIR) -> None:
+    """Delete every file of the Apple session, the token first: without it
+    there is no session, also if a later file cannot be deleted. The folders
+    stay. Raises OSError."""
+    paths = [os.path.join(root, name) for root, _dirs, files in os.walk(data_dir) for name in files]
+    token = os.path.join(data_dir, "MUSIC_TOKEN")
+    for path in sorted(paths, key=lambda p: p != token):
+        os.remove(path)
+
+
 class Supervisor:
     """Owns the wrapper-lite processes and the state reported by the API."""
 
@@ -406,6 +416,7 @@ class Supervisor:
         self._logs: collections.deque[str] = collections.deque(maxlen=LOG_LINES)
         self._redact: str | None = None
         self._stopping = False
+        self._signing_out = False
         self._restarts = 0
         self._problem: str | None = None
         # Why wrapper-lite waits for the clock (see clock_problem); None: it does not.
@@ -471,7 +482,7 @@ class Supervisor:
         """Keep the serving process alive while a session exists."""
         while not self._stopping:
             with self._lock:
-                busy = self._login["state"] in ("running", "awaiting_2fa")
+                busy = self._signing_out or self._login["state"] in ("running", "awaiting_2fa")
                 alive = self._server is not None and self._server.poll() is None
             if not (busy or alive):
                 self.check_volumes()
@@ -509,7 +520,9 @@ class Supervisor:
 
     def _start_server(self) -> None:
         with self._lock:
-            if self._login["state"] in ("running", "awaiting_2fa"):
+            if self._signing_out or self._login["state"] in ("running", "awaiting_2fa"):
+                return
+            if not self.has_session():  # signed out while this waited for the clock
                 return
             self._listening = False
             started = time.monotonic()
@@ -584,6 +597,8 @@ class Supervisor:
                 return 409, {"error": self._problem}
             if self._login["state"] in ("running", "awaiting_2fa"):
                 return 409, {"error": "A sign-in is already in progress."}
+            if self._signing_out:
+                return 409, {"error": "Signing out is still in progress."}
             self._login = {"state": "running", "message": "Contacting Apple…", "twofa_deadline": None}
             self._redact = password
             server = self._server
@@ -685,6 +700,34 @@ class Supervisor:
                     message += " The session from before is kept."
                 self._login = {"state": "failed", "message": message, "twofa_deadline": None}
         # serve_forever() notices the idle state and starts the server again.
+
+    def sign_out(self) -> tuple[int, dict]:
+        """Stop wrapper-lite and delete the session. Apple is not told: the
+        device stays in the account's list until it is removed there."""
+        with self._lock:
+            if self._problem:
+                return 409, {"error": self._problem}
+            if self._signing_out or self._login["state"] in ("running", "awaiting_2fa"):
+                return 409, {"error": "A sign-in or sign-out is in progress."}
+            self._signing_out = True
+            server = self._server
+        try:
+            self._stop_proc(server)
+            if server is not None and server.poll() is None:
+                return 500, {"error": "The wrapper could not be stopped, so you are still signed in."}
+            delete_session(DATA_DIR)
+        except OSError as e:
+            log(f"the session could not be deleted: {e}")
+            return 500, {"error": f"The session could not be deleted completely: {e.strerror or e}."}
+        finally:
+            with self._lock:
+                self._signing_out = False
+        with self._lock:
+            self._login = {"state": "idle", "message": "", "twofa_deadline": None}
+            self._restarts = 0
+            self._auth.reset()
+        log("signed out: the Apple session is deleted")
+        return 200, {"ok": True}
 
     @staticmethod
     def _restore(saved: SavedSession) -> bool:
@@ -789,6 +832,8 @@ def make_handler(sup: Supervisor, token: str):
                 self._send(*sup.start_login(str(body.get("email", "")), str(body.get("password", ""))))
             elif self.path == "/login/2fa":
                 self._send(*sup.submit_code(str(body.get("code", ""))))
+            elif self.path == "/logout":
+                self._send(*sup.sign_out())
             else:
                 self._send(404, {"error": "not found"})
 

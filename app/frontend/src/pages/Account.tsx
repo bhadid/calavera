@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type AuthState } from "../lib/api";
 import { dayAndTime, duration } from "../lib/format";
 import { useSecondsLeft, useSignIn } from "../lib/hooks/signIn";
+import { useConfirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
 import { accountState } from "../components/Layout";
 import { PasswordField } from "../components/PasswordField";
@@ -157,8 +158,9 @@ function WrapperLog({ lines, inProgress }: { lines: string[]; inProgress: boolea
 export function AccountPage() {
   const {
     status, wrapper, login, inProgress, logLines, step,
-    email, setEmail, password, setPassword, code, setCode, error, busy, submitLogin, submitCode,
+    email, setEmail, password, setPassword, code, setCode, error, busy, submitLogin, submitCode, signOut,
   } = useSignIn();
+  const confirm = useConfirm();
   const account = accountState(status);
   // Signed in, the form waits behind a button: signing in again is rare.
   const [again, setAgain] = useState(false);
@@ -172,6 +174,17 @@ export function AccountPage() {
   const showForm = wrapper
     ? again || inProgress || (!wrapper.ready && wrapper.phase !== "starting" && wrapper.phase !== "waiting_for_clock")
     : false;
+  const askSignOut = async () => {
+    const ok = await confirm({
+      title: "Sign out of Apple?",
+      message: "The Apple session is deleted from this server. Nothing can be downloaded until someone signs in again. Your music and your settings stay.",
+      action: "Sign out",
+      destructive: true,
+    });
+    if (!ok) return;
+    setAgain(false);
+    await signOut();
+  };
   const expired = wrapper?.phase === "running" && !wrapper.auth.ok && !inProgress;
 
   return (
@@ -244,6 +257,20 @@ export function AccountPage() {
                       <span>The catalogue that search and downloads use.</span>
                     </div>
                     <div className="setting-control setting-value">{wrapper.regions.map(storeName).join(", ")}</div>
+                  </div>
+                )}
+
+                {wrapper.reachable && wrapper.session && !inProgress && (
+                  <div className="setting">
+                    <div className="setting-text">
+                      <strong>Sign out of Apple</strong>
+                      <span>
+                        Deletes the session from this server. Apple may still list the device: you can remove it at account.apple.com.
+                      </span>
+                    </div>
+                    <div className="setting-control">
+                      <button className="btn btn-gray btn-small" onClick={askSignOut} disabled={busy}>Sign out…</button>
+                    </div>
                   </div>
                 )}
 
