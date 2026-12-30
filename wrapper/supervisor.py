@@ -257,8 +257,10 @@ class AuthWatch:
     wrapper-lite keeps serving when that happens: its status still lists the
     storefronts, and only the downloads fail. Two signs are watched:
 
-    token  a background refresh in which Apple sent no new music token
-           ("createMusicToken failed"); cleared by a refresh without one.
+    token  a background refresh in which Apple sent no new music token, not
+           on the second try either, so that the old one stays in use
+           ("using cached MUSIC_TOKEN"); cleared by a refresh without that.
+           "createMusicToken failed" alone is only the first try.
     key    Apple refused a decryption key ("Invalid CKC error"); cleared
            by the next key it hands out.
 
@@ -280,7 +282,7 @@ class AuthWatch:
         now = time.time() if now is None else now
         if "background token refresh starting" in line:
             self._refresh_failed = False
-        elif "createMusicToken failed" in line:
+        elif "using cached MUSIC_TOKEN" in line or "failed to get music token" in line:
             self._refresh_failed = True
             self._problems.setdefault("token", now)
         elif "background token refresh completed" in line:
@@ -303,6 +305,87 @@ class AuthWatch:
             "problem": " ".join(self.MESSAGES[sign] for sign in ("token", "key") if sign in self._problems),
             "since": min(self._problems.values()),
         }
+
+
+DIALOG_RE = re.compile(r"dialogHandler: \{title: (.*?), message: (.*?)\}?$")
+# "Tap Reset to reset your account.": there is no such button here.
+TAP_RE = re.compile(r"\s*\bTap [^.]*\.")
+# What wrapper-lite says after every failure, whatever the reason, and what
+# it says while all is well.
+NOT_A_REASON = ("login failed", "failed to cache account info", "auth error: code=", "auth failed: response type",
+                "2fa code into", "Code file detected")
+
+
+class LoginWatch:
+    """Finds in wrapper-lite's log why a sign-in failed.
+
+    Its last line is the same for every failure. The reason comes earlier:
+    in Apple's own words (a dialog, or the "server message"), or else as
+    the first warning or error."""
+
+    CHECK = "Check the Apple ID, password and code, then try again."
+
+    def __init__(self) -> None:
+        self.accepted = False  # Apple took the password and the code
+        self._apple = ""
+        self._warning = ""
+
+    def feed(self, line: str) -> None:
+        line = line.strip()
+        dialog = DIALOG_RE.search(line)
+        if dialog:
+            title, message = (part.strip() for part in dialog.groups())
+            if title != "Sign In":  # that one asks for the password
+                self._apple = TAP_RE.sub("", message).strip() or title
+        elif "server message: " in line:
+            self._apple = self._apple or line.split("server message: ", 1)[1].strip()
+        elif "login successful" in line:
+            self.accepted = True
+        elif "[WARN" in line or "[ERROR" in line or "failed" in line.lower():
+            text = re.sub(r"^(\S+ \S+ )?\[\w+\s*\]\s*", "", line)
+            if not any(known.lower() in text.lower() for known in NOT_A_REASON):
+                self._warning = self._warning or text
+
+    def message(self) -> str:
+        if self.accepted:
+            return ("Apple accepted the sign-in but issued no Apple Music token. Check that the subscription is active, "
+                    "then try again later. The wrapper's log has the details.")
+        if self._apple:
+            said = f"Apple refused the sign-in: “{self._apple}”"
+            if re.search(r"\b(disabled|locked)\b", self._apple, re.IGNORECASE):
+                return f"{said} Your account can usually be unlocked at iforgot.apple.com. Sign in here again after that, not before."
+            return f"{said} {self.CHECK}"
+        if self._warning:
+            return f"Sign-in failed ({self._warning}). {self.CHECK}"
+        return f"Sign-in failed. {self.CHECK}"
+
+
+class SavedSession:
+    """The session files wrapper-lite deletes when a sign-in starts, before
+    Apple has answered, to put them back if Apple refuses it. Kept in
+    memory only. The rest of the session it leaves in place."""
+
+    def __init__(self, data_dir: str = DATA_DIR) -> None:
+        self._files: dict[str, bytes] = {}
+        for name in ("MUSIC_TOKEN", "STOREFRONT_ID", "ANDROID_ID"):  # the last one follows the Apple ID entered
+            path = os.path.join(data_dir, name)
+            try:
+                with open(path, "rb") as f:
+                    self._files[path] = f.read()
+            except OSError:
+                pass
+        self._whole = bool(self._files.get(os.path.join(data_dir, "MUSIC_TOKEN")))
+
+    def restore(self) -> bool:
+        """Put the files back; False if there was no session."""
+        if not self._whole:
+            return False
+        # The music token comes last: with it, there is a session again.
+        for path, content in reversed(self._files.items()):
+            with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+                f.write(content)
+            os.replace(path + ".tmp", path)
+        return True
 
 
 class Supervisor:
@@ -503,6 +586,7 @@ class Supervisor:
         except OSError:
             pass
 
+        saved = SavedSession()
         args = ["--login", f"{email}:{password}", "--code-from-file", "--base-dir", BASE_DIR_IN_CHROOT]
         try:
             prepare_rootfs()
@@ -539,7 +623,7 @@ class Supervisor:
         threading.Thread(target=self._feed_login, args=(proc, args), daemon=True).start()
         del args
         log("sign-in started")  # not the Apple ID: logs are often shared
-        threading.Thread(target=self._watch_login, args=(proc,), daemon=True).start()
+        threading.Thread(target=self._watch_login, args=(proc, saved), daemon=True).start()
         return 202, {"ok": True}
 
     def _feed_login(self, proc: subprocess.Popen, args: list[str]) -> None:
@@ -557,11 +641,12 @@ class Supervisor:
             except OSError:
                 pass
 
-    def _watch_login(self, proc: subprocess.Popen) -> None:
-        last_problem = ""
+    def _watch_login(self, proc: subprocess.Popen, saved: SavedSession) -> None:
+        watch = LoginWatch()
         assert proc.stdout is not None
         for line in proc.stdout:
             self._record(line)
+            watch.feed(line)
             if "2FA: true" in line:
                 with self._lock:
                     self._login.update(
@@ -569,16 +654,15 @@ class Supervisor:
                         message="Enter the 6-digit code Apple sent to your devices.",
                         twofa_deadline=time.time() + TWOFA_WINDOW_S,
                     )
-            if "[WARN" in line or "[ERROR" in line or "failed" in line.lower():
-                last_problem = re.sub(r"^\S+ \S+ \[\w+\s*\]\s*", "", line.strip())
         rc = proc.wait()
         try:
             os.remove(TWOFA_FILE)
         except OSError:
             pass
         with self._lock:
+            message = watch.message()
             if self._redact:
-                last_problem = last_problem.replace(self._redact, "********")
+                message = message.replace(self._redact, "********")
             self._redact = None
             self._login_proc = None
             if rc == 0 and self.has_session():
@@ -587,14 +671,24 @@ class Supervisor:
                 self._auth.reset()
                 log("sign-in succeeded")
             else:
-                detail = f" ({last_problem})" if last_problem else ""
-                self._login = {
-                    "state": "failed",
-                    "message": f"Sign-in failed{detail}. Check the Apple ID, password and code, then try again.",
-                    "twofa_deadline": None,
-                }
                 log(f"sign-in failed (exit code {rc})")
+                # Once Apple accepted another sign-in, the old token no longer
+                # fits the rest of the session.
+                if not watch.accepted and self._restore(saved):
+                    message += " The session from before is kept."
+                self._login = {"state": "failed", "message": message, "twofa_deadline": None}
         # serve_forever() notices the idle state and starts the server again.
+
+    @staticmethod
+    def _restore(saved: SavedSession) -> bool:
+        try:
+            restored = saved.restore()
+        except OSError as e:
+            log(f"the session from before could not be put back: {e}")
+            return False
+        if restored:
+            log("the session from before is put back")
+        return restored
 
     def submit_code(self, code: str) -> tuple[int, dict]:
         code = code.strip()
