@@ -294,12 +294,13 @@ Apple can stop accepting a session while wrapper-lite keeps running and its
 `/status` still lists the storefronts. The supervisor therefore reads
 wrapper-lite's log (`AuthWatch`): a token refresh in which Apple sent no
 music token, or a refused decryption key (`Invalid CKC error`), marks the
-session as refused; a good refresh or the next key handed out clears the
-sign it set, and a sign-in clears both. `/health` reports this as `auth`.
+session as refused; the next key handed out clears both signs, as does a
+sign-in, and a good refresh clears its own. `/health` reports this as `auth`.
 The app counts the wrapper as ready only when it lists storefronts and
 `auth.ok` holds. The state lives in the supervisor's memory: after a restart
-of the wrapper container it is found again at the next refresh (every 30
-minutes) or download.
+of the wrapper container it is found again at the next download or refresh.
+wrapper-lite refreshes the token once a day (`TOKEN_REFRESH_S`; its own
+default is every 30 minutes): in Calavera only lyrics use it.
 
 Before it starts wrapper-lite, and before a sign-in, the supervisor compares
 its clock with the `Date` header of a `HEAD` request to `music.apple.com`,

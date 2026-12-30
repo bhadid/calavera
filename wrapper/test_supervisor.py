@@ -88,6 +88,10 @@ class AuthWatchTest(unittest.TestCase):
         self.assertFalse(watch(KEY_REFUSED, REFRESH_OK).state()["ok"])
         self.assertTrue(watch(KEY_REFUSED, KEY_OK).state()["ok"])
 
+    def test_a_key_handed_out_clears_a_refused_refresh(self):
+        self.assertTrue(watch(REFRESH_REFUSED, KEY_OK).state()["ok"])
+        self.assertTrue(watch(REFRESH_REFUSED, KEY_REFUSED, KEY_OK).state()["ok"])
+
     def test_both_signs_are_reported(self):
         state = watch(REFRESH_REFUSED, KEY_REFUSED).state()
         self.assertIn("session token", state["problem"])
@@ -225,6 +229,23 @@ class SignInTest(unittest.TestCase):
         login, files = self.sign_in("a b [INFO ] login successful\na b [ERROR] failed to cache account info", self.BEFORE)
         self.assertEqual(login["state"], "failed")
         self.assertNotIn("MUSIC_TOKEN", files)
+
+
+class ServingTest(unittest.TestCase):
+    def test_the_token_is_refreshed_once_a_day(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = os.path.join(tmp, "lite")
+            with open(binary, "w") as f:
+                f.write(f"#!{sys.executable}\nimport sys; print(' '.join(sys.argv[1:]))\n")
+            os.chmod(binary, 0o755)
+            with unittest.mock.patch.multiple(supervisor, BIN=binary, APP_DIR=tmp, prepare_rootfs=lambda: None):
+                s = supervisor.Supervisor()
+                s._start_server()
+                s._server.wait(timeout=10)
+                deadline = time.monotonic() + 5
+                while not s.snapshot()["log_tail"] and time.monotonic() < deadline:
+                    time.sleep(0.02)
+            self.assertIn("--token-refresh-interval 86400", s.snapshot()["log_tail"][0])
 
 
 class RedactTest(unittest.TestCase):
