@@ -55,6 +55,10 @@ API_PORT = int(os.environ.get("WRAPPER_PORT", "12340"))
 CONTROL_PORT = int(os.environ.get("CONTROL_PORT", "12341"))
 TWOFA_WINDOW_S = 600  # wrapper-lite waits this long for 2fa.txt
 LOG_LINES = 200
+# How often wrapper-lite asks Apple for a new music token: once a day, not
+# every 30 minutes as it does by default. In Calavera only lyrics use that
+# token; songs and their keys come from the session itself.
+TOKEN_REFRESH_S = 24 * 3600
 
 SESSION_FILE = os.path.join(DATA_DIR, "MUSIC_TOKEN")
 TWOFA_FILE = os.path.join(DATA_DIR, "2fa.txt")
@@ -259,7 +263,8 @@ class AuthWatch:
 
     token  a background refresh in which Apple sent no new music token, not
            on the second try either, so that the old one stays in use
-           ("using cached MUSIC_TOKEN"); cleared by a refresh without that.
+           ("using cached MUSIC_TOKEN"); cleared by a refresh without that,
+           or by a key: the next refresh may be a day away.
            "createMusicToken failed" alone is only the first try.
     key    Apple refused a decryption key ("Invalid CKC error"); cleared
            by the next key it hands out.
@@ -291,7 +296,8 @@ class AuthWatch:
         elif "Invalid CKC error" in line:
             self._problems.setdefault("key", now)
         elif KEY_OK_RE.search(line):
-            self._problems.pop("key", None)
+            # Apple hands out keys only while it accepts the session.
+            self._problems.clear()
 
     def reset(self) -> None:
         self._problems.clear()
@@ -509,7 +515,8 @@ class Supervisor:
             started = time.monotonic()
             prepare_rootfs()
             proc = subprocess.Popen(
-                [BIN, "--base-dir", BASE_DIR_IN_CHROOT, "--host", "0.0.0.0", "--port", str(API_PORT)],
+                [BIN, "--base-dir", BASE_DIR_IN_CHROOT, "--host", "0.0.0.0", "--port", str(API_PORT),
+                 "--token-refresh-interval", str(TOKEN_REFRESH_S)],
                 cwd=APP_DIR,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,

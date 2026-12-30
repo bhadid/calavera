@@ -101,7 +101,9 @@ the 6-digit code.
   with a wrong clock. The wrapper then keeps running, but Apple stops
   renewing its token and refuses decryption keys. Calavera notices both in
   the wrapper's log: the account shows *Session expired*, and the Account
-  and Queue pages say since when. *Sign in again* fixes it.
+  and Queue pages say since when. *Sign in again* fixes it. The token is
+  renewed once a day, so while nothing is downloaded this can take a day to
+  show.
 - When Apple refuses a sign-in, the Account page shows Apple's reason. A
   session you had before is kept, and downloads go on if Apple still accepts
   it.
