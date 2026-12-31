@@ -215,7 +215,7 @@ export function AccountPage() {
           {expired && (
             <Notice tone="bad" role="alert">
               <strong>Apple no longer accepts this session.</strong> {wrapper.auth.problem}
-              {wrapper.auth.since && ` Since ${dayAndTime(wrapper.auth.since)}.`} Downloads fail until you sign in again.
+              {wrapper.auth.since && ` Since ${dayAndTime(wrapper.auth.since)}.`} The queue waits until you sign in again.
             </Notice>
           )}
           {login.state === "failed" && <Notice tone="bad" role="alert">{login.message}</Notice>}
