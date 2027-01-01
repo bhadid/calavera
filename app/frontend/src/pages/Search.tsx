@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { duration, plural, songAlbumPath, year } from "../lib/format";
 import { useAddLinks } from "../lib/hooks/addLinks";
@@ -148,17 +148,25 @@ function Results({ results }: { results: SearchResults }) {
   const [allSongs, setAllSongs] = useState(false);
   const top = topAlbum(results);
   const others = results.albums.filter((a) => a !== top);
+  const topTile = useRef<HTMLElement>(null);
+  const topHeight = useKeptHeight(topTile, allSongs);
   const songs = allSongs ? results.songs : results.songs.slice(0, 4);
   return (
     <>
       <div className="bento">
-        {top && <TopResult album={top} />}
+        {top && <TopResult album={top} tile={topTile} height={topHeight.kept} />}
         {results.songs.length > 0 && (
           <section className="tile" style={span(2, 4, top ? 3 : 6, 1, 2, 2)} aria-labelledby="songs-heading">
             <div className="tile-bar">
               <h2 id="songs-heading">Songs</h2>
               {results.songs.length > 4 && (
-                <button className="btn btn-plain btn-small" onClick={() => setAllSongs(!allSongs)}>
+                <button
+                  className="btn btn-plain btn-small"
+                  onClick={() => {
+                    if (!allSongs) topHeight.keep();
+                    setAllSongs(!allSongs);
+                  }}
+                >
                   {allSongs ? "Fewer" : "See all"}
                 </button>
               )}
@@ -219,11 +227,43 @@ function Results({ results }: { results: SearchResults }) {
   );
 }
 
-function TopResult({ album }: { album: Album }) {
+/**
+ * The height a tile had before the tile beside it grew, so that it does not
+ * stretch along. Once its width changes (the window's did), the kept height no
+ * longer fits, and the tile takes the height of its content.
+ */
+function useKeptHeight(tile: RefObject<HTMLElement>, active: boolean) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!active || !tile.current) return;
+    const element = tile.current;
+    const observer = new ResizeObserver(() => {
+      if (element.getBoundingClientRect().width !== size.width) setSize((s) => ({ ...s, height: 0 }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active, tile, size.width]);
+  return {
+    kept: active ? size.height : undefined,
+    keep: () => {
+      if (!tile.current) return;
+      const { width, height } = tile.current.getBoundingClientRect();
+      setSize({ width, height });
+    },
+  };
+}
+
+/** With a height, the tile keeps it instead of filling its grid row. */
+function TopResult({ album, tile, height }: { album: Album; tile: RefObject<HTMLElement>; height?: number }) {
   const { className, style } = tint(album.colors);
   const to = albumPath(album.url) ?? `/album/${album.id}`;
   return (
-    <section className={`tile${className}`} style={{ ...span(2, 4, 3, 1, 2, 2), ...style }} aria-labelledby="top-heading">
+    <section
+      ref={tile}
+      className={`tile${className}`}
+      style={{ ...span(2, 4, 3, 1, 2, 2), ...style, ...(height !== undefined && { alignSelf: "start", minHeight: height }) }}
+      aria-labelledby="top-heading"
+    >
       <div className="tile-head" id="top-heading">
         Top result
       </div>
