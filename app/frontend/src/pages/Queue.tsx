@@ -173,7 +173,7 @@ export function QueuePage() {
               ) : !wrapper.auth.ok ? (
                 <>
                   <strong>The Apple Music session has expired.</strong> {wrapper.auth.problem}
-                  {wrapper.auth.since && ` Since ${dayAndTime(wrapper.auth.since)}.`} Downloads will fail until you{" "}
+                  {wrapper.auth.since && ` Since ${dayAndTime(wrapper.auth.since)}.`} The queue waits until you{" "}
                   <Link to="/account">sign in again</Link>.
                 </>
               ) : (

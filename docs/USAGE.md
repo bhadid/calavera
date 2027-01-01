@@ -104,6 +104,11 @@ the 6-digit code.
   and Queue pages say since when. *Sign in again* fixes it. The token is
   renewed once a day, so while nothing is downloaded this can take a day to
   show.
+- Once Apple has refused the session, the running download stops and the
+  rest of the queue waits: Calavera starts no more downloads until you sign
+  in again, then goes on by itself. If you think it was a passing fault,
+  `docker compose restart wrapper` forgets the refusal and lets the queue try
+  once more.
 - *Sign out of Apple* on the Account page stops the wrapper and deletes the
   session from the server. Not while a download runs. Apple is not told
   and may still list the device: remove it at <https://account.apple.com>.

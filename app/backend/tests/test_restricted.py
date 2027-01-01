@@ -16,6 +16,7 @@ from calavera.catalog import Catalog
 from calavera.config import Config
 from calavera.db import Database
 from calavera.jobs import JobError, JobManager, failure_reason
+from calavera.wrapper import WrapperClient
 from calavera.settings import Settings
 
 import variants
@@ -502,6 +503,8 @@ def test_how_many_downloads_may_wait(app, full, kid, monkeypatch):
 
 def test_its_jobs_run_after_all_others(tmp_path, monkeypatch):
     jobs, db = manager(tmp_path)
+    # The queue asks it whether Apple refused the session; out of reach, it did not.
+    jobs._wrapper = WrapperClient("http://127.0.0.1:9", "http://127.0.0.1:9", tmp_path / "token")
     db.insert_session({"id": "kid", "token_hash": "x", "access": "restricted", "name": "kid", "created_at": 1, "seen_at": time.time()})
     for job_id, restricted, created in (("kid 1", True, 1), ("kid 2", True, 2), ("full 1", False, 3), ("full 2", False, 4)):
         db.insert_job(job(job_id, restricted, created=created))

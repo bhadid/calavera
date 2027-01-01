@@ -31,6 +31,11 @@ Job options (stored with the job)
 Each job also keeps which session added it (`session_id`, `session_name`;
 empty with LOGIN=off, and for jobs from before 0.19.0).
 
+Once Apple refuses the session (see AuthWatch in the supervisor), the running
+download stops and the queue waits until someone signs in again: more tries
+cannot succeed, and Apple may count them against the account. Jobs that
+continue with files in staging do not need Apple and still run.
+
 A job added with restricted access (`restricted`, see access.py) goes to the
 device whatever happens: that is checked when it is added and again before
 it runs. It waits until every other job had its turn, keeps no files when it
@@ -72,6 +77,7 @@ from .wrapper import WrapperClient
 
 ACTIVE = ("queued", "running")
 SWEEP_SECONDS = 120  # how often expired downloads are looked for
+REFUSED_POLL_SECONDS = 5  # how often a waiting queue looks for a new sign-in
 # A download sent completely is kept this much longer: time to download it
 # again if saving failed, or to fetch it on another device.
 FETCHED_GRACE = 600
@@ -188,6 +194,8 @@ class JobManager:
         self._current: str | None = None
         self._runner: amdl.Runner | None = None
         self._cancel_requested = False
+        # Apple refused the session: nothing is asked of it until a sign-in.
+        self._session_refused = False
         self._last_publish = 0.0
 
     # -- lifecycle -------------------------------------------------------------
@@ -510,6 +518,11 @@ class JobManager:
                 self._wake.clear()
                 await self._wake.wait()
                 continue
+            if await self._waits_for_sign_in():
+                queued = [j for j in queued if self._has_what_it_needs(j)]
+                if not queued:
+                    await asyncio.sleep(REFUSED_POLL_SECONDS)
+                    continue
             # The oldest one (the list is newest first), those with restricted
             # access after all others.
             job = next((j for j in reversed(queued) if not j["restricted"]), queued[-1])
@@ -532,6 +545,30 @@ class JobManager:
                 self._fail(job["id"], f"Unexpected error: {e}")
             finally:
                 self._current, self._runner = None, None
+
+    async def _waits_for_sign_in(self) -> bool:
+        """Whether Apple refused the session and nobody signed in since. Asks
+        the supervisor and wrapper-lite's status, never Apple."""
+        state = await self._wrapper.status()
+        if not state["auth"].get("ok", True):
+            self._session_refused = True
+        elif state["ready"] or state["phase"] == "no_session":
+            # Signed in again; or signed out, which the job then reports.
+            self._session_refused = False
+        # Otherwise wrapper-lite is still starting, or out of reach: as before.
+        return self._session_refused
+
+    def _has_what_it_needs(self, job: dict[str, Any]) -> bool:
+        """Whether the job continues with files in staging, without Apple."""
+        return bool(job["options"].get("resume") and self._staged_tracks(job["id"]))
+
+    async def _stop_if_refused(self, runner: amdl.Runner) -> bool:
+        """After a decryption key failed: stop amdl, which would go on with
+        the next track, if the reason is that Apple refused the session."""
+        if (await self._wrapper.status())["auth"].get("ok", True):
+            return False
+        runner.cancel()
+        return True
 
     def _keeps_files(self, job: dict[str, Any] | None) -> bool:
         """Whether a job that did not finish keeps its files: to import them
@@ -775,9 +812,12 @@ class JobManager:
             links = [f"https://music.apple.com/{job['storefront']}/song/{t['id']}" for t in plan.wanted]
         expected = len(plan.wanted) if plan else 0
         config = amdl.build_config(settings, self._config.wrapper_url, job["storefront"], music_dir)
-        self._runner = amdl.Runner(self._config.amdl_bin)
+        runner = self._runner = amdl.Runner(self._config.amdl_bin)
+        checks: list[asyncio.Task[bool]] = []  # one for each key that failed
 
         def on_progress(p: amdl.Progress) -> None:
+            if sum("/key" in failure for failure in p.failures) > len(checks):
+                checks.append(asyncio.create_task(self._stop_if_refused(runner)))
             if len(links) > 1:
                 # One link per song: amdl counts "track 1 of 1" each time, so
                 # count the songs it has started instead.
@@ -793,10 +833,13 @@ class JobManager:
             # Downloading is 85% of the bar; conversion and import share the rest.
             self._update(job_id, throttle=True, progress=round(fraction * 0.85, 4), detail=detail)
 
-        result = await self._runner.run(links, job_dir, config, lambda line: self._log(job_id, line), on_progress)
+        result = await runner.run(links, job_dir, config, lambda line: self._log(job_id, line), on_progress)
+        refused = any(await asyncio.gather(*checks))
         self._check_cancel()
         summary = result.progress.summary
         reason = failure_reason(result.progress.failures, job["restricted"])
+        if refused:
+            raise JobError(f"The download was stopped. {reason}" + await self._failed_download_note(job_id))
         if summary is None:
             raise JobError(
                 f"The downloader stopped without a result (exit code {result.exit_code}). {reason or 'See the log.'}"
